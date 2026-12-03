@@ -1230,27 +1230,45 @@ const App = {
         <input class="search" id="p-search" placeholder="搜尋貨號或品名…">
         <select id="p-brand" class="search" style="max-width:200px;flex:0 0 auto">${this._brandFilterOptions()}</select>
         <button class="btn" id="p-mode" title="切換毛利計算：平日／活動日（促銷檔期加收）"></button>
+        <button class="btn" id="p-adjust" title="新制（12/11）要維持舊制毛利，各商品售價該漲多少">💰 調價建議</button>
         <div class="spacer"></div>
         <button class="btn btn-danger" id="p-delsel" disabled>🗑 刪除選取</button>
         <button class="btn btn-primary" id="p-add">➕ 新增商品</button>
       </div>
+      <div id="p-adjust-note" class="hint" style="display:none"></div>
       <div class="table-wrap"><table>
         <thead><tr>
           <th style="width:32px"><input type="checkbox" id="p-all" title="全選（目前顯示的）"></th>
           <th>貨號</th><th>品名</th>
           <th class="num">進貨USD</th><th class="num">單件成本</th><th class="num">售價</th>
-          <th class="num">CC 毛利<br><small class="p-mode-tag muted" style="font-weight:normal"></small></th><th class="num">愛屋 毛利<br><small class="p-mode-tag muted" style="font-weight:normal"></small></th><th></th>
+          <th class="num"><span class="p-col-title">CC 毛利</span><br><small class="p-mode-tag muted" style="font-weight:normal"></small></th><th class="num"><span class="p-col-title">愛屋 毛利</span><br><small class="p-mode-tag muted" style="font-weight:normal"></small></th><th></th>
         </tr></thead>
         <tbody id="p-body"></tbody>
       </table></div>
     </div>`;
+  },
+  // 調價建議模式的說明列（比較基準＋需漲價品項數）
+  _adjustNote(list, 賣場) {
+    let n = { CC: 0, 愛屋: 0 }, priced = 0;
+    list.forEach(p => {
+      if (!(Number(p.售價) > 0)) return; priced++;
+      ['CC','愛屋'].forEach(k => { const a = 賣場[k] && 算調價(p, 賣場[k], p.售價); if (a && a.漲價 > 0) n[k]++; });
+    });
+    const 說 = k => { const s = 賣場[k]; if (!s) return ''; const a = 算調價({進貨USD:0,重量lb:0}, s, 1000) || {};
+      const 舊固 = 取制(s, '2000-01-01').賣場.固定費 || 0;
+      return `${k}：舊 ${百分(a.舊費率)}${舊固 ? '＋$'+舊固 : ''} → 新 ${百分(a.新費率)}${s.固定費 ? '＋$'+s.固定費 : ''}`; };
+    return `💰 <b>調價建議</b>（以「活動日＋預購」為基準，維持舊制毛利）　${說('CC')}　｜　${說('愛屋')}<br>
+      有售價 ${priced} 項：CC 需漲價 <b>${n.CC}</b> 項、愛屋需漲價 <b>${n.愛屋}</b> 項。格內＝建議售價（要漲多少），下方小字＝毛利 舊→新(未調價)。`;
   },
   afterProducts() {
     const draw = (kw='', brand='') => {
       const list = DB.取商品();
       const 賣場 = DB.取賣場();
       const 活動 = this._pMode === '活動';
+      const 調價 = this._pMode === '調價';
       const body = document.getElementById('p-body');
+      const note = document.getElementById('p-adjust-note');
+      if (note) { note.style.display = 調價 ? '' : 'none'; if (調價) note.innerHTML = this._adjustNote(list, 賣場); }
       const rows = list.map((p,i)=>({p,i})).filter(({p}) =>
         (!kw || (p.貨號+p.品名).toLowerCase().includes(kw.toLowerCase())) &&
         (!brand || ((p.品牌||'').trim() || '（未分類）') === brand));
@@ -1261,6 +1279,12 @@ const App = {
         const 售價 = Number(p.售價)||0;
         const marginCell = (storeKey) => {
           if (!售價) return '<td class="num"><span class="muted">—</span></td>';
+          if (調價) {
+            const a = 算調價(p, 賣場[storeKey], 售價);
+            if (!a) return '<td class="num"><span class="muted">—</span></td>';
+            const up = a.漲價 > 0 ? `<span class="bad">+${a.漲價}</span>` : `<span class="good">${a.漲價 === 0 ? '不用漲' : a.漲價}</span>`;
+            return `<td class="num"><b>${錢(a.建議售價)}</b> ${up}<br><small class="muted">毛利 ${錢(a.舊毛利)}→${錢(a.新毛利)}</small></td>`;
+          }
           // 新制費率；活動日模式加收促銷檔期費率。每件扣一次該賣場固定費（CC $65）
           const m = 算單件(p, 賣場[storeKey], 售價, { 是否活動日: 活動 }).毛利 - (Number(賣場[storeKey].固定費) || 0);
           const cls = m < 200 ? 'bad' : 'good'; // 毛利低於 200 反紅（含賠錢）
@@ -1301,17 +1325,19 @@ const App = {
     // 平日／活動日切換（記在 App._pMode 與 localStorage，換頁、編輯回來、重整都保留）
     const modeBtn = document.getElementById('p-mode');
     if (!this._pMode) this._pMode = localStorage.getItem('p-mode') || '平日';
+    const adjBtn = document.getElementById('p-adjust');
     const paintMode = () => {
-      const 活 = this._pMode === '活動';
+      const 活 = this._pMode === '活動', 調 = this._pMode === '調價';
       modeBtn.textContent = 活 ? `🎉 活動日（+${百分(SPEC.活動日加成)}）` : '📅 平日';
       modeBtn.className = 活 ? 'btn btn-primary' : 'btn';
-      document.querySelectorAll('.p-mode-tag').forEach(t => t.textContent = 活 ? '活動日' : '平日');
+      adjBtn.className = 調 ? 'btn btn-primary' : 'btn';
+      const 欄 = ['CC', '愛屋'];
+      document.querySelectorAll('.p-col-title').forEach((t, i) => t.textContent = 欄[i] + (調 ? ' 建議售價' : ' 毛利'));
+      document.querySelectorAll('.p-mode-tag').forEach(t => t.textContent = 調 ? '新制 活動日+預購' : (活 ? '活動日' : '平日'));
     };
-    modeBtn.addEventListener('click', () => {
-      this._pMode = this._pMode === '活動' ? '平日' : '活動';
-      localStorage.setItem('p-mode', this._pMode);
-      paintMode(); redraw();
-    });
+    const setMode = m => { this._pMode = m; localStorage.setItem('p-mode', m); paintMode(); redraw(); };
+    modeBtn.addEventListener('click', () => setMode(this._pMode === '活動' ? '平日' : '活動'));
+    adjBtn.addEventListener('click', () => setMode(this._pMode === '調價' ? '平日' : '調價'));
     paintMode();
     search.addEventListener('input', redraw);
     brandSel.addEventListener('change', redraw);
