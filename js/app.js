@@ -1254,10 +1254,10 @@ const App = {
       if (!(Number(p.售價) > 0)) return; priced++;
       ['CC','愛屋'].forEach(k => { const a = 賣場[k] && 算調價(p, 賣場[k], p.售價); if (a && a.漲價 > 0) n[k]++; });
     });
-    const 說 = k => { const s = 賣場[k]; if (!s) return ''; const a = 算調價({進貨USD:0,重量lb:0}, s, 1000) || {};
+    const 說 = k => { const s = 賣場[k]; if (!s) return ''; const a = 算調價({進貨USD:0,重量lb:0,屬性:'現貨'}, s, 1000) || {};
       const 舊固 = 取制(s, '2000-01-01').賣場.固定費 || 0;
       return `${k}：舊 ${百分(a.舊費率)}${舊固 ? '＋$'+舊固 : ''} → 新 ${百分(a.新費率)}${s.固定費 ? '＋$'+s.固定費 : ''}`; };
-    return `💰 <b>調價建議</b>（以「活動日＋預購」為基準，維持舊制毛利）　${說('CC')}　｜　${說('愛屋')}<br>
+    return `💰 <b>調價建議</b>（以「活動日」為基準，維持舊制毛利；現貨照算、預購再 +${百分(SPEC.超長備貨加成)}）　現貨費率 ${說('CC')}　｜　${說('愛屋')}<br>
       有售價 ${priced} 項：CC 需漲價 <b>${n.CC}</b> 項、愛屋需漲價 <b>${n.愛屋}</b> 項。格內＝建議售價（要漲多少），下方小字＝毛利 舊→新(未調價)。`;
   },
   afterProducts() {
@@ -1283,7 +1283,7 @@ const App = {
             const a = 算調價(p, 賣場[storeKey], 售價);
             if (!a) return '<td class="num"><span class="muted">—</span></td>';
             const up = a.漲價 > 0 ? `<span class="bad">+${a.漲價}</span>` : `<span class="good">${a.漲價 === 0 ? '不用漲' : a.漲價}</span>`;
-            return `<td class="num"><b>${錢(a.建議售價)}</b> ${up}<br><small class="muted">毛利 ${錢(a.舊毛利)}→${錢(a.新毛利)}</small></td>`;
+            return `<td class="num"><b>${錢(a.建議售價)}</b> ${up}<br><small class="muted">${p.屬性 === '預購' ? '預購' : '現貨'}・毛利 ${錢(a.舊毛利)}→${錢(a.新毛利)}</small></td>`;
           }
           // 新制費率；活動日模式加收促銷檔期費率。每件扣一次該賣場固定費（CC $65）
           const m = 算單件(p, 賣場[storeKey], 售價, { 是否活動日: 活動 }).毛利 - (Number(賣場[storeKey].固定費) || 0);
@@ -1333,7 +1333,7 @@ const App = {
       adjBtn.className = 調 ? 'btn btn-primary' : 'btn';
       const 欄 = ['CC', '愛屋'];
       document.querySelectorAll('.p-col-title').forEach((t, i) => t.textContent = 欄[i] + (調 ? ' 建議售價' : ' 毛利'));
-      document.querySelectorAll('.p-mode-tag').forEach(t => t.textContent = 調 ? '新制 活動日+預購' : (活 ? '活動日' : '平日'));
+      document.querySelectorAll('.p-mode-tag').forEach(t => t.textContent = 調 ? '新制 活動日' : (活 ? '活動日' : '平日'));
     };
     const setMode = m => { this._pMode = m; localStorage.setItem('p-mode', m); paintMode(); redraw(); };
     modeBtn.addEventListener('click', () => setMode(this._pMode === '活動' ? '平日' : '活動'));
