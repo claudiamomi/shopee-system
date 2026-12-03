@@ -118,7 +118,7 @@ const App = {
     const opts = Object.keys(賣場).map(k => `<option value="${k}">${賣場[k].名稱}</option>`).join('');
     return `
     <div class="page-head"><h1>毛利試算機</h1>
-      <p>選商品、賣場、售價，系統依規格自動算手續費與毛利。可加多筆湊成一張訂單（CC 每筆訂單會扣一次 $60 固定費）。</p></div>
+      <p>選商品、賣場、售價，系統依規格自動算手續費與毛利。可加多筆湊成一張訂單（CC 每筆訂單會扣一次固定費：12/11 起 $65，之前 $60）。</p></div>
 
     <div class="card">
       <h2>🛍️ 客製代購試算（客人指定、主檔沒有的商品）</h2>
@@ -135,7 +135,7 @@ const App = {
         <div class="field"><label>數量</label><input id="k-qty" type="number" min="1" value="1"></div>
         <div class="field"><label>訂單成立日（選填，判斷活動日 +2%）</label><input id="k-date" type="date"></div>
         <div class="field" style="align-self:end"><label class="chk"><input id="k-pre" type="checkbox" checked> 預購（加收超長備貨 3%）</label></div>
-        <div class="field" style="align-self:end"><label class="chk"><input id="k-fix" type="checkbox" checked> 計入每單固定費（CC $60）</label></div>
+        <div class="field" style="align-self:end"><label class="chk"><input id="k-fix" type="checkbox" checked> 計入每單固定費（CC $65）</label></div>
       </div>
       <div id="k-result" style="margin-top:12px"></div>
     </div>
@@ -179,7 +179,7 @@ const App = {
       if (!amt || $('k-profit').value === '') { out.innerHTML = '<span class="muted">輸入代購金額與想賺的利潤後，這裡即時顯示建議售價與手續費…</span>'; return; }
       const 活 = 是活動日($('k-date').value, DB.取活動日());
       const r = 算客製({ 賣場參數: 賣場, 金額: amt, 幣別: $('k-cur').value, 重量lb: +$('k-wt').value,
-        利潤: +$('k-profit').value, 數量: +$('k-qty').value, 預購: $('k-pre').checked, 是否活動日: 活, 含固定費: $('k-fix').checked });
+        利潤: +$('k-profit').value, 數量: +$('k-qty').value, 預購: $('k-pre').checked, 是否活動日: 活, 日期: $('k-date').value, 含固定費: $('k-fix').checked });
       if (r.錯誤) { out.innerHTML = `<span class="bad">${r.錯誤}</span>`; return; }
       const cls = r.總毛利 >= 0 ? 'good' : 'bad';
       const n = r.數量;
@@ -219,7 +219,7 @@ const App = {
       const price = +document.getElementById('c-price').value;
       const date = document.getElementById('c-date').value;
       if (!p || !price) { document.getElementById('c-preview').innerHTML = '選好商品與售價後即時預覽…'; return; }
-      const r = 算單件(p, store, price, { 是否活動日: 是活動日(date, DB.取活動日()) });
+      const r = 算單件(p, store, price, { 是否活動日: 是活動日(date, DB.取活動日()), 日期: date });
       const cls = r.毛利 >= 0 ? 'good' : 'bad';
       document.getElementById('c-preview').innerHTML =
         `單件毛利 <b class="${cls}">${錢(r.毛利)}</b>（費率 ${百分(r.費率)}）`;
@@ -254,7 +254,7 @@ const App = {
     const storeKey = this.cart[0].store, date = this.cart[0].date;
     const store = DB.取賣場()[storeKey];
     const 明細 = this.cart.map(c => ({ 商品: c.商品, 售價: c.售價, 數量: c.數量 }));
-    const o = 算訂單(明細, store, { 是否活動日: 是活動日(date, DB.取活動日()) });
+    const o = 算訂單(明細, store, { 是否活動日: 是活動日(date, DB.取活動日()), 日期: date });
 
     body.innerHTML = o.列.map((r,i) => {
       const c = this.cart[i];
@@ -1404,12 +1404,13 @@ const App = {
       return `<div class="card">
         <h2>🏪 ${s.名稱}</h2>
         <div class="grid grid-2">
-          <div class="field"><label>基本服務費</label><input id="s-${k}-基本" type="number" step="0.001" value="${s.基本}"></div>
+          <div class="field"><label>基本服務費（成交手續費＋免運方案%）</label><input id="s-${k}-基本" type="number" step="0.001" value="${s.基本}"></div>
           <div class="field"><label>金流與系統</label><input id="s-${k}-金流" type="number" step="0.001" value="${s.金流}"></div>
           <div class="field"><label>營業稅</label><input id="s-${k}-稅" type="number" step="0.001" value="${s.稅}"></div>
           <div class="field"><label>每筆固定費（NT$）</label><input id="s-${k}-固定費" type="number" value="${s.固定費}"></div>
         </div>
-        <div class="muted">基礎手續費率 = 基本+金流+稅 = <b>${百分(base)}</b>（另：預購 +3%、活動日 +2%）</div>
+        <div class="muted">基礎手續費率 = 基本+金流+稅 = <b>${百分(base)}</b>（另：預購 +${百分(SPEC.超長備貨加成)}、活動日 +${百分(SPEC.活動日加成)}）
+          ${s.舊制 ? `<br>📅 ${SPEC.新制生效日} 前成立的訂單用舊制：基本 ${百分(s.舊制.基本)}、固定費 ${錢(s.舊制.固定費)}、活動日 +${百分(SPEC.舊制活動日加成)}` : ''}</div>
       </div>`;
     }).join('');
     return `
@@ -1421,7 +1422,7 @@ const App = {
           <div class="field"><label>美金匯率（1 USD = ? NT$，浮動可隨時改）</label><input id="s-匯率" type="number" step="0.01" value="${SPEC.匯率}"></div>
           <div class="field"><label>空運費（每磅 NT$）</label><input id="s-空運費" type="number" step="1" value="${SPEC.空運費_每磅}"></div>
         </div>
-        <div class="muted">改匯率後，所有商品的成本與毛利會即時重算。另：預購加成 <b>+3%</b>、活動日加成 <b>+2%</b>（活動日共 ${DB.取活動日().length} 天）。</div>
+        <div class="muted">改匯率後，所有商品的成本與毛利會即時重算。另：預購加成 <b>+${百分(SPEC.超長備貨加成)}</b>、活動日加成 <b>+${百分(SPEC.活動日加成)}</b>（${SPEC.新制生效日} 起新制；活動日共 ${DB.取活動日().length} 天）。</div>
       </div>
       <div class="toolbar"><button class="btn btn-primary" id="s-save">儲存設定</button></div>`;
   },
