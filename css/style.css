@@ -250,3 +250,25 @@ tr.need-map td:first-child { box-shadow: inset 3px 0 0 var(--shopee); }
 @media (max-width: 460px) {
   .kpis { grid-template-columns: 1fr 1fr; }
 }
+
+/* 活動日表（賣場設定） */
+.promo-month { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; border-top: 1px dashed #eee; }
+.promo-mlabel { width: 64px; flex-shrink: 0; font-weight: 700; padding-top: 6px; }
+.promo-mlabel small { display: block; font-weight: 400; color: #888; font-size: 11px; }
+.promo-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.promo-chip { display: inline-flex; align-items: stretch; border-radius: 8px; border: 1px solid #ddd; overflow: hidden; background: #fff; }
+.promo-chip button { border: 0; background: transparent; cursor: pointer; font: inherit; }
+.promo-day { padding: 5px 8px; display: inline-flex; align-items: baseline; gap: 2px; white-space: nowrap; }
+.promo-day small { color: #888; font-size: 11px; }
+.promo-day b { margin-left: 4px; font-size: 12px; padding: 1px 6px; border-radius: 10px; }
+.promo-chip .promo-del { padding: 0 7px; color: #bbb; border-left: 1px solid #eee; }
+.promo-chip .promo-del:hover { color: #c00; background: #fff0f0; }
+.promo-chip.open { border-color: #9bd3a8; background: #f1fbf3; }
+.promo-chip.open b { background: #1e7b34; color: #fff; }
+.promo-chip.closed { border-color: #f3b4a6; background: #fff6f3; }
+.promo-chip.closed b { background: #ee4d2d; color: #fff; }
+.promo-chip.past { opacity: .55; }
+.promo-chip.past b { background: #ddd; color: #555; }
+.promo-chip.next { box-shadow: 0 0 0 2px #ee4d2d66; }
+.promo-pastbox { margin-top: 8px; }
+.promo-pastbox summary { cursor: pointer; color: #666; padding: 4px 0; }

@@ -41,6 +41,8 @@ const 活動日預設 = [
   '2026-10-10','2026-10-11','2026-10-18','2026-10-25',
   '2026-11-11','2026-11-12','2026-11-18','2026-11-25',
 ].concat(活動日新制);
+// 活動日當天「照常營業」的日子（其餘活動日關店／開休假模式）。只用於賣場設定的活動日表顯示，不影響費用計算。
+const 營業活動日預設 = ['2026-12-12', '2027-01-11', '2027-02-02', '2027-03-03'];
 
 // 商品種子（好運0720 已驗證品項；僅 NAC 有真實成本，其餘待補）
 const 商品種子 = [
@@ -113,13 +115,14 @@ const DB = {
   _write(state) { localStorage.setItem(this.KEY, JSON.stringify(state)); },
 
   // 主資料（不含待確認）＝雲端 A1 儲存的內容
-  _mainData() { const s = this.init(); return { 商品: s.商品, 賣場: s.賣場, 活動日: s.活動日, 採購: s.採購, 訂單: s.訂單 || [], 匯率: s.匯率, 空運費_每磅: s.空運費_每磅 }; },
+  _mainData() { const s = this.init(); return { 商品: s.商品, 賣場: s.賣場, 活動日: s.活動日, 營業活動日: s.營業活動日, 採購: s.採購, 訂單: s.訂單 || [], 匯率: s.匯率, 空運費_每磅: s.空運費_每磅 }; },
   // 雲端拉下來時：覆蓋主資料，但保留本機待確認交由 _setPendingLocal 處理
   _overwriteMain(data) {
     const s = this.init();
     if (data.商品) s.商品 = data.商品;
     if (data.賣場) s.賣場 = data.賣場;
     if (data.活動日) s.活動日 = data.活動日;
+    if (Array.isArray(data.營業活動日)) s.營業活動日 = data.營業活動日;
     if (data.採購) s.採購 = data.採購;
     if (data.訂單) s.訂單 = data.訂單;
     if (typeof data.匯率 === 'number') s.匯率 = data.匯率;
@@ -153,6 +156,7 @@ const DB = {
         商品: 商品種子.slice(),
         賣場: JSON.parse(JSON.stringify(賣場預設)),
         活動日: 活動日預設.slice(),
+        營業活動日: 營業活動日預設.slice(),
         採購: JSON.parse(JSON.stringify(採購種子)),
         待確認: JSON.parse(JSON.stringify(待確認種子)),
         匯率: 參數預設.匯率,
@@ -185,7 +189,8 @@ const DB = {
       if (!p.別名) { p.別名 = []; changed = true; }
     });
     if (!s.待確認) { s.待確認 = []; changed = true; }
-    if (!Array.isArray(s.訂單)) { s.訂單 = []; changed = true; }                              // 客服訂單（LINE@）
+    if (!Array.isArray(s.營業活動日)) { s.營業活動日 = 營業活動日預設.slice(); changed = true; }
+    if (!Array.isArray(s.訂單)) { s.訂單 = []; changed = true; }                            // 客服訂單（LINE@）
     if (typeof s.匯率 !== 'number') { s.匯率 = 參數預設.匯率; changed = true; }            // 舊資料補匯率
     if (typeof s.空運費_每磅 !== 'number') { s.空運費_每磅 = 參數預設.空運費_每磅; changed = true; }
     if (this._migrateFee(s)) changed = true;
@@ -239,6 +244,8 @@ const DB = {
 
   取活動日() { return this.init().活動日; },
   存活動日(list) { const s = this.init(); s.活動日 = list; this._write(s); this._push('活動日', list); },
+  取營業活動日() { return this.init().營業活動日 || []; },
+  存營業活動日(list) { const s = this.init(); s.營業活動日 = list; this._write(s); this._push('營業活動日', list); },
 
   // 共用參數：美金匯率（浮動，可隨時改）／空運費。改後套進 SPEC、存檔、推雲端。
   取匯率() { return this.init().匯率; },
@@ -380,6 +387,7 @@ const Cloud = {
       if (pend.商品) d.商品 = pend.商品;
       if (pend.賣場) d.賣場 = pend.賣場;
       if (pend.活動日) d.活動日 = pend.活動日;
+      if (pend.營業活動日) d.營業活動日 = pend.營業活動日;
       if (pend.採購) d.採購 = pend.採購;
       if (pend.訂單) d.訂單 = pend.訂單;
       if (pend.params) { d.匯率 = pend.params.匯率; d.空運費_每磅 = pend.params.空運費_每磅; }

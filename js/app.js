@@ -133,7 +133,7 @@ const App = {
       </div>
       <div class="grid grid-4">
         <div class="field"><label>數量</label><input id="k-qty" type="number" min="1" value="1"></div>
-        <div class="field"><label>訂單成立日（選填，判斷活動日 +2%）</label><input id="k-date" type="date"></div>
+        <div class="field"><label>訂單成立日（選填，判斷活動日加收）</label><input id="k-date" type="date"></div>
         <div class="field" style="align-self:end"><label class="chk"><input id="k-pre" type="checkbox" checked> 預購（加收超長備貨 3%）</label></div>
         <div class="field" style="align-self:end"><label class="chk"><input id="k-fix" type="checkbox" checked> 計入每單固定費（CC $65）</label></div>
       </div>
@@ -149,7 +149,7 @@ const App = {
         <div class="field"><label>數量</label><input id="c-qty" type="number" min="1" value="1"></div>
       </div>
       <div class="grid grid-4">
-        <div class="field"><label>訂單成立日（判斷活動日 +2%）</label><input id="c-date" type="date"></div>
+        <div class="field"><label>訂單成立日（判斷活動日加收）</label><input id="c-date" type="date"></div>
         <div class="field" style="align-self:end"><label>&nbsp;</label>
           <div id="c-preview" class="muted">選好商品後這裡即時預覽單件毛利…</div></div>
         <div class="field" style="align-self:end"><label>&nbsp;</label>
@@ -186,7 +186,7 @@ const App = {
       out.innerHTML = `
         <div class="kpis">
           <div class="kpi"><div class="label">建議售價（每件）</div><div class="value">${錢(r.售價)}</div>
-            <div class="sub">${n > 1 ? `×${n} ＝ ${錢(r.總售價)}｜` : ''}${賣場.名稱}${活 ? '｜活動日 +2%' : ''}</div></div>
+            <div class="sub">${n > 1 ? `×${n} ＝ ${錢(r.總售價)}｜` : ''}${賣場.名稱}${活 ? `｜活動日 +${百分(取制(賣場, $('k-date').value).活動加成)}` : ''}</div></div>
           <div class="kpi"><div class="label">手續費總額</div><div class="value">${錢(r.總手續費)}</div>
             <div class="sub">費率 ${百分(r.費率)}${r.固定費 ? ` ＋ 固定費 ${錢(r.固定費)}` : ''}</div></div>
           <div class="kpi"><div class="label">成本（每件）</div><div class="value">${錢(r.成本)}</div>
@@ -280,7 +280,7 @@ const App = {
     sum.innerHTML = `
       <div class="kpis" style="margin-top:16px">
         <div class="kpi"><div class="label">訂單總售價</div><div class="value">${錢(o.總售價)}</div>
-          <div class="sub">${store.名稱}${活 ? '｜活動日 +2%' : ''}</div></div>
+          <div class="sub">${store.名稱}${活 ? `｜活動日 +${百分(取制(store, date).活動加成)}` : ''}</div></div>
         <div class="kpi"><div class="label">總成本</div><div class="value">${錢(o.總成本)}</div></div>
         <div class="kpi"><div class="label">總手續費</div><div class="value">${錢(o.總手續費)}</div>
           <div class="sub">固定費 ${錢(o.固定費)}（每單一次）</div></div>
@@ -1481,6 +1481,7 @@ const App = {
     return `
       <div class="page-head"><h1>賣場設定</h1><p>兩個賣場的費率參數。用小數輸入，例如 6% 填 0.06。</p></div>
       ${cards}
+      <div class="card" id="promo-card">${this._promoCard()}</div>
       <div class="card">
         <h2>🌐 共用參數</h2>
         <div class="grid grid-2">
@@ -1491,7 +1492,73 @@ const App = {
       </div>
       <div class="toolbar"><button class="btn btn-primary" id="s-save">儲存設定</button></div>`;
   },
+  // 活動日表（賣場設定頁）：依月份列出、標示營業／關店、下一個活動日；點日期切換營業／關店，× 刪除，可新增日期。
+  _promoCard() {
+    const d0 = new Date();
+    const 今天 = `${d0.getFullYear()}-${String(d0.getMonth()+1).padStart(2,'0')}-${String(d0.getDate()).padStart(2,'0')}`;
+    const 清單 = DB.取活動日().slice().sort();
+    const 營 = DB.取營業活動日();
+    const 週 = '日一二三四五六';
+    const md = d => { const [y,m,dd] = d.split('-').map(Number); return { y, m, d: dd, w: 週[new Date(y, m-1, dd).getDay()] }; };
+    const 未來 = 清單.filter(d => d >= 今天), 過去 = 清單.filter(d => d < 今天);
+    const 下一個 = 未來[0];
+    const chip = d => {
+      const t = md(d), 過 = d < 今天, 開 = 營.indexOf(d) !== -1;
+      const 加成 = d < SPEC.新制生效日 ? SPEC.舊制活動日加成 : SPEC.活動日加成;
+      const cls = 過 ? 'past' : (開 ? 'open' : 'closed');
+      const tag = 過 ? (開 ? '有營業' : '已過') : (開 ? '營業' : '關店');
+      return `<span class="promo-chip ${cls}${d === 下一個 ? ' next' : ''}">
+        <button class="promo-day" data-d="${d}" title="點一下切換 營業／關店｜手續費 +${百分(加成)}">${t.m}/${t.d}<small>（${t.w}）</small><b>${tag}</b></button><button class="promo-del" data-del="${d}" title="刪除這個活動日">×</button></span>`;
+    };
+    const 分月 = list => {
+      const g = {};
+      list.forEach(d => { const k = d.slice(0, 7); (g[k] = g[k] || []).push(d); });
+      return Object.keys(g).map(k => `<div class="promo-month"><div class="promo-mlabel">${+k.slice(0,4)}/${+k.slice(5)}<small>${k + '-31' < SPEC.新制生效日 ? '+' + 百分(SPEC.舊制活動日加成) : (k + '-01' >= SPEC.新制生效日 ? '+' + 百分(SPEC.活動日加成) : '')}</small></div><div class="promo-chips">${g[k].map(chip).join('')}</div></div>`).join('');
+    };
+    let 摘要 = '目前沒有未來的活動日，請在下方新增。';
+    if (下一個) {
+      const t = md(下一個), 天 = Math.round((new Date(下一個) - new Date(今天)) / 864e5);
+      const 開 = 營.indexOf(下一個) !== -1;
+      摘要 = `下一個活動日：<b>${t.m}/${t.d}（${t.w}）</b>${天 === 0 ? '就是今天' : `，還有 ${天} 天`}　→　<b class="${開 ? 'good' : 'bad'}">${開 ? '照常營業' : '關店（前一晚開休假模式）'}</b>
+        <br>未來共 ${未來.length} 天：營業 ${未來.filter(d => 營.indexOf(d) !== -1).length} 天、關店 ${未來.filter(d => 營.indexOf(d) === -1).length} 天　｜　最後一天 ${md(未來[未來.length-1]).m}/${md(未來[未來.length-1]).d}${未來[未來.length-1].slice(0,4) !== 今天.slice(0,4) ? `（${未來[未來.length-1].slice(0,4)}）` : ''}`;
+    }
+    return `<h2>📅 蝦皮活動日</h2>
+      <div class="hint" style="margin-bottom:12px">${摘要}</div>
+      ${分月(未來) || ''}
+      ${過去.length ? `<details class="promo-pastbox"><summary>過去的活動日（${過去.length} 天）</summary>${分月(過去)}</details>` : ''}
+      <div class="toolbar" style="margin-top:12px">
+        <input type="date" id="promo-add" style="max-width:180px">
+        <button class="btn" id="promo-add-btn">＋ 新增活動日</button>
+      </div>
+      <div class="muted">點日期可切換「營業／關店」（只是提醒標記，不影響費用計算）。${SPEC.新制生效日} 起活動日手續費 +${百分(SPEC.活動日加成)}，之前 +${百分(SPEC.舊制活動日加成)}。蝦皮公布新檔期後在這裡新增。</div>`;
+  },
+  _bindPromo() {
+    const box = document.getElementById('promo-card');
+    if (!box) return;
+    const redraw = () => { box.innerHTML = this._promoCard(); this._bindPromo(); };
+    box.querySelectorAll('.promo-day').forEach(b => b.addEventListener('click', () => {
+      const d = b.dataset.d, 營 = DB.取營業活動日().slice(), i = 營.indexOf(d);
+      if (i === -1) 營.push(d); else 營.splice(i, 1);
+      DB.存營業活動日(營.sort()); redraw();
+    }));
+    box.querySelectorAll('.promo-del').forEach(b => b.addEventListener('click', () => {
+      const d = b.dataset.del;
+      if (!confirm(`刪除活動日 ${d}？\n（刪除後這天的訂單不再加收活動日手續費）`)) return;
+      DB.存活動日(DB.取活動日().filter(x => x !== d));
+      const 營 = DB.取營業活動日();
+      if (營.indexOf(d) !== -1) DB.存營業活動日(營.filter(x => x !== d));
+      redraw();
+    }));
+    document.getElementById('promo-add-btn').addEventListener('click', () => {
+      const d = document.getElementById('promo-add').value;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return alert('請先選日期');
+      const l = DB.取活動日();
+      if (l.indexOf(d) !== -1) return alert('這天已經是活動日');
+      DB.存活動日(l.concat(d).sort()); redraw();
+    });
+  },
   afterStores() {
+    this._bindPromo();
     document.getElementById('s-save').addEventListener('click',()=>{
       const 賣場 = DB.取賣場();
       Object.keys(賣場).forEach(k=>{
