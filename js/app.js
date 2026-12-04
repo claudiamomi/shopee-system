@@ -1364,12 +1364,28 @@ const App = {
       brandSel.value = this._pView.brand || '';
     }
     draw(search.value, brandSel.value);
-    if (this._pView) { window.scrollTo(0, this._pView.scroll || 0); this._pView = null; }
+    if (this._pView) {
+      // go() 最後會 scrollTo(0,0)，所以等它跑完（下一個 frame）再捲回原位，並讓剛編輯的那列閃一下
+      const v = this._pView; this._pView = null;
+      setTimeout(() => {
+        window.scrollTo(0, v.scroll || 0);
+        if (v.edited >= 0) {
+          const chk = document.querySelector(`.p-chk[data-i="${v.edited}"]`);
+          const tr = chk && chk.closest('tr');
+          if (tr) {
+            const r = tr.getBoundingClientRect();
+            if (r.top < 0 || r.bottom > window.innerHeight) tr.scrollIntoView({ block: 'center' }); // 不在畫面內才捲過去
+            tr.style.transition = 'background 1.5s'; tr.style.background = '#ffe8d6';
+            setTimeout(() => { tr.style.background = ''; }, 1500);
+          }
+        }
+      }, 0);
+    }
   },
   editProduct(idx) {
     // 進編輯前記住目前清單的搜尋／篩選／捲動，儲存後回來才停在原處
     const _s = document.getElementById('p-search'), _b = document.getElementById('p-brand');
-    if (_s && _b) this._pView = { kw: _s.value, brand: _b.value, scroll: window.scrollY };
+    if (_s && _b) this._pView = { kw: _s.value, brand: _b.value, scroll: window.scrollY, edited: idx };
     const list = DB.取商品();
     const p = idx>=0 ? list[idx] : { 貨號:'', 品名:'', 進貨USD:0, 重量lb:0, 屬性:'預購', 品牌:'', LEItem:'', 售價:0 };
     const g = (label,val,attr) => `<div class="field"><label>${label}</label><input id="e-${attr}" value="${val}"></div>`;
@@ -1408,6 +1424,7 @@ const App = {
         </div>
       </div>`;
     document.getElementById('content').innerHTML = html;
+    window.scrollTo(0, 0); // 編輯表單從頂端開始（返回清單時再捲回原位）
     // 品牌選「其他」→ 即時輸入自訂品牌
     const brandSel = document.getElementById('e-品牌');
     brandSel.addEventListener('change', () => {
