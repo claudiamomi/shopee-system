@@ -209,17 +209,22 @@ const DB = {
       m.費率版本 = 費率版本;
       改.賣場 = true;
     });
+    // 舊售價快照：沒有這個欄位的商品，把當下售價記成舊售價（調價建議的基準，之後改售價基準不動）
+    (s.商品 || []).forEach(p => {
+      if (p.舊售價 === undefined) { p.舊售價 = Number(p.售價) || 0; 改.商品 = true; }
+    });
     if (Array.isArray(s.活動日) && s.活動日.indexOf('2026-12-11') === -1) {
       s.活動日 = s.活動日.filter(x => x < '2026-12-01').concat(活動日新制);
       改.活動日 = true;
     }
-    if (改.賣場 || 改.活動日) {
+    if (改.賣場 || 改.活動日 || 改.商品) {
       setTimeout(() => {
         // 只有已同步才推；未同步就略過（雲端拉下來時 _overwriteMain 會再遷移一次並推上去）
         if (typeof Cloud === 'undefined' || !Cloud.enabled() || !Cloud.synced) return;
         const cur = this._read() || s;
         if (改.賣場) this._push('賣場', cur.賣場);
         if (改.活動日) this._push('活動日', cur.活動日);
+        if (改.商品) this._push('商品', cur.商品);   // cur 是剛從雲端拉下來的商品（已同步才會走到這）
       }, 3000);
       return true;
     }

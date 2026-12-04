@@ -1252,13 +1252,13 @@ const App = {
     let n = { CC: 0, 愛屋: 0 }, priced = 0;
     list.forEach(p => {
       if (!(Number(p.售價) > 0)) return; priced++;
-      ['CC','愛屋'].forEach(k => { const a = 賣場[k] && 算調價(p, 賣場[k], p.售價); if (a && a.漲價 > 0) n[k]++; });
+      ['CC','愛屋'].forEach(k => { const a = 賣場[k] && 算調價(p, 賣場[k], p.售價); if (a && !a.達標) n[k]++; });
     });
     const 說 = k => { const s = 賣場[k]; if (!s) return ''; const a = 算調價({進貨USD:0,重量lb:0,屬性:'現貨'}, s, 1000) || {};
       const 舊固 = 取制(s, '2000-01-01').賣場.固定費 || 0;
       return `${k}：舊 ${百分(a.舊費率)}${舊固 ? '＋$'+舊固 : ''} → 新 ${百分(a.新費率)}${s.固定費 ? '＋$'+s.固定費 : ''}`; };
     return `💰 <b>調價建議</b>（以「活動日」為基準，維持舊制毛利；現貨照算、預購再 +${百分(SPEC.超長備貨加成)}）　現貨費率 ${說('CC')}　｜　${說('愛屋')}<br>
-      有售價 ${priced} 項：CC 需漲價 <b>${n.CC}</b> 項、愛屋需漲價 <b>${n.愛屋}</b> 項。格內＝建議售價（要漲多少），下方小字＝毛利 舊→新(未調價)。`;
+      有售價 ${priced} 項：CC 還有 <b>${n.CC}</b> 項未達標、愛屋 <b>${n.愛屋}</b> 項未達標。格內＝建議售價（目前售價已達標／還差多少），下方小字＝毛利 舊（以舊售價、舊制算）→ 新（目前售價、新制）。舊售價可在「編輯」修改。`;
   },
   afterProducts() {
     const draw = (kw='', brand='') => {
@@ -1282,8 +1282,9 @@ const App = {
           if (調價) {
             const a = 算調價(p, 賣場[storeKey], 售價);
             if (!a) return '<td class="num"><span class="muted">—</span></td>';
-            const up = a.漲價 > 0 ? `<span class="bad">+${a.漲價}</span>` : `<span class="good">${a.漲價 === 0 ? '不用漲' : a.漲價}</span>`;
-            return `<td class="num"><b>${錢(a.建議售價)}</b> ${up}<br><small class="muted">${p.屬性 === '預購' ? '預購' : '現貨'}・毛利 ${錢(a.舊毛利)}→${錢(a.新毛利)}</small></td>`;
+            const up = a.達標 ? `<span class="good">✓ 已達標</span>` : `<span class="bad">還差 +${a.漲價}</span>`;
+            const 舊價 = a.基準售價 !== 售價 ? `舊價${a.基準售價}・` : '';
+            return `<td class="num"><b>${錢(a.建議售價)}</b> ${up}<br><small class="muted">${p.屬性 === '預購' ? '預購' : '現貨'}・${舊價}毛利 ${錢(a.舊毛利)}→${錢(a.新毛利)}</small></td>`;
           }
           // 新制費率；活動日模式加收促銷檔期費率。每件扣一次該賣場固定費（CC $65）
           const m = 算單件(p, 賣場[storeKey], 售價, { 是否活動日: 活動 }).毛利 - (Number(賣場[storeKey].固定費) || 0);
@@ -1396,7 +1397,10 @@ const App = {
             <option ${p.屬性==='現貨'?'selected':''}>現貨</option>
             <option ${p.屬性==='預購'?'selected':''}>預購</option>
           </select></div>
-        ${g('蝦皮售價 NT$（填了才算毛利，CC/愛屋 共用此售價）', p.售價||0, '售價')}
+        <div class="grid grid-2">
+          ${g('蝦皮售價 NT$（填了才算毛利，CC/愛屋 共用此售價）', p.售價||0, '售價')}
+          ${g('舊售價 NT$（12/11 新制前的售價，調價建議以此算舊毛利；空白＝用目前售價）', p.舊售價||'', '舊售價')}
+        </div>
         ${g('LE Item#（選填）', p.LEItem||'', 'LEItem')}
         <div class="toolbar" style="margin-top:8px">
           <button class="btn btn-primary" id="e-save">儲存</button>
@@ -1421,7 +1425,7 @@ const App = {
       const 品牌 = brandSel.value === '__new__' ? '' : brandSel.value;
       const obj = { 貨號:v('貨號').trim(), 品名:v('品名').trim(), 品牌,
         進貨USD:+v('進貨USD')||0, 重量lb:+v('重量lb')||0, 屬性:v('屬性'),
-        售價:+v('售價')||0, LEItem:v('LEItem').trim(), 別名:(idx>=0?(list[idx].別名||[]):[]) };
+        售價:+v('售價')||0, 舊售價:+v('舊售價')||0, LEItem:v('LEItem').trim(), 別名:(idx>=0?(list[idx].別名||[]):[]) };
       if (!obj.貨號 || !obj.品名) return alert('貨號與品名必填');
       const l = DB.取商品();
       if (idx>=0) l[idx]=obj; else l.push(obj);
