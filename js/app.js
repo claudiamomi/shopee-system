@@ -1236,12 +1236,12 @@ const App = {
         <button class="btn btn-primary" id="p-add">➕ 新增商品</button>
       </div>
       <div id="p-adjust-note" class="hint" style="display:none"></div>
-      <div class="table-wrap"><table>
+      <div class="table-wrap"><table class="p-table">
         <thead><tr>
           <th style="width:32px"><input type="checkbox" id="p-all" title="全選（目前顯示的）"></th>
           <th>貨號</th><th>品名</th>
           <th class="num">進貨USD</th><th class="num">單件成本</th><th class="num">售價</th>
-          <th class="num"><span class="p-col-title">CC 毛利</span><br><small class="p-mode-tag muted" style="font-weight:normal"></small></th><th class="num"><span class="p-col-title">愛屋 毛利</span><br><small class="p-mode-tag muted" style="font-weight:normal"></small></th><th></th>
+          <th class="num"><span class="p-col-title">CC 毛利</span><br><small class="p-mode-tag muted" style="font-weight:normal"></small></th><th class="num"><span class="p-col-title">愛屋 毛利</span><br><small class="p-mode-tag muted" style="font-weight:normal"></small></th><th class="sticky-act"></th>
         </tr></thead>
         <tbody id="p-body"></tbody>
       </table></div>
@@ -1299,7 +1299,7 @@ const App = {
           <td class="num">${錢(成本)}</td>
           <td class="num">${售價?錢(售價):'<span class="muted">—</span>'}</td>
           ${marginCell('CC')}${marginCell('愛屋')}
-          <td><div class="row-actions">
+          <td class="sticky-act"><div class="row-actions">
             <button class="btn btn-sm" data-edit="${i}">編輯</button>
             <button class="btn btn-sm btn-danger" data-del="${i}">刪</button>
           </div></td></tr>`;
