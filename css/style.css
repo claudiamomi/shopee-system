@@ -168,6 +168,7 @@ th, td { padding: 7px 8px; text-align: left; border-bottom: 1px solid var(--line
 th { background: #fafbfc; font-weight: 700; color: var(--ink-soft); font-size: 12px; position: sticky; top: 0; white-space: nowrap; }
 tbody tr:hover { background: #fcfcfd; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.nowrap { white-space: nowrap; } /* 貨號等短代碼不換行（如 LE005 不被拆成 LE0／05） */
 /* 品名欄：長名自動換行，避免整張表被撐寬而出現底部左右拉桿 */
 td.pname { white-space: normal; word-break: break-word; min-width: 220px; line-height: 1.35; }
 .good { color: var(--good); }

@@ -1294,7 +1294,7 @@ const App = {
         const brandTag = p.品牌 ? `<span class="brandtag">${p.品牌}</span> ` : '';
         return `<tr>
           <td><input type="checkbox" class="p-chk" data-i="${i}"></td>
-          <td><b>${p.貨號}</b></td><td class="pname">${brandTag}${p.品名}</td>
+          <td class="nowrap"><b>${p.貨號}</b></td><td class="pname">${brandTag}${p.品名}</td>
           <td class="num">${p.進貨USD ? '$'+Number(p.進貨USD).toFixed(2) : '<span class="muted">—</span>'}</td>
           <td class="num">${錢(成本)}</td>
           <td class="num">${售價?錢(售價):'<span class="muted">—</span>'}</td>
