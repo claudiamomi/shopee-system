@@ -136,6 +136,7 @@ const App = {
         <div class="field"><label>訂單成立日（選填，判斷活動日加收）</label><input id="k-date" type="date"></div>
         <div class="field" style="align-self:end"><label class="chk"><input id="k-pre" type="checkbox" checked> 預購（加收超長備貨 3%）</label></div>
         <div class="field" style="align-self:end"><label class="chk"><input id="k-fix" type="checkbox" checked> 計入每單固定費（CC $65）</label></div>
+        <div class="field" style="align-self:end"><label class="chk"><input id="k-promo" type="checkbox"> <span id="k-promo-lbl"></span></label></div>
       </div>
       <div id="k-result" style="margin-top:12px"></div>
     </div>
@@ -150,6 +151,7 @@ const App = {
       </div>
       <div class="grid grid-4">
         <div class="field"><label>訂單成立日（判斷活動日加收）</label><input id="c-date" type="date"></div>
+        <div class="field" style="align-self:end"><label class="chk"><input id="c-promo" type="checkbox"> <span id="c-promo-lbl"></span></label></div>
         <div class="field" style="align-self:end"><label>&nbsp;</label>
           <div id="c-preview" class="muted">選好商品後這裡即時預覽單件毛利…</div></div>
         <div class="field" style="align-self:end"><label>&nbsp;</label>
@@ -170,14 +172,32 @@ const App = {
     </div>`;
   },
 
+  // 活動日勾選框：選日期時自動依活動日清單勾選（可手動改）；標籤顯示該日期適用的加收 %（12/11 起 +4%，之前 +2%）
+  _promoBox(pfx) {
+    const $ = id => document.getElementById(id);
+    const sync = auto => {
+      const store = DB.取賣場()[$(pfx + '-store').value] || {}, date = $(pfx + '-date').value;
+      const box = $(pfx + '-promo'), 簡易 = store.類型 === '簡易';
+      if (auto) box.checked = !簡易 && 是活動日(date, DB.取活動日());
+      box.disabled = 簡易; if (簡易) box.checked = false;
+      $(pfx + '-promo-lbl').textContent = 簡易 ? '活動日加收（此賣場不適用）'
+        : `活動日加收 +${百分(取制(store, date).活動加成)}${date && 是活動日(date, DB.取活動日()) ? '（這天是活動日）' : ''}`;
+    };
+    $(pfx + '-date').addEventListener('change', () => sync(true));
+    $(pfx + '-date').addEventListener('input', () => sync(true));
+    $(pfx + '-store').addEventListener('change', () => sync(false));
+    sync(true);
+  },
+
   afterCalc() {
+    this._promoBox('k'); this._promoBox('c');
     const kcalc = () => {
       const $ = id => document.getElementById(id);
       const out = $('k-result');
       const 賣場 = DB.取賣場()[$('k-store').value];
       const amt = +$('k-amt').value;
       if (!amt || $('k-profit').value === '') { out.innerHTML = '<span class="muted">輸入代購金額與想賺的利潤後，這裡即時顯示建議售價與手續費…</span>'; return; }
-      const 活 = 是活動日($('k-date').value, DB.取活動日());
+      const 活 = $('k-promo').checked;
       const r = 算客製({ 賣場參數: 賣場, 金額: amt, 幣別: $('k-cur').value, 重量lb: +$('k-wt').value,
         利潤: +$('k-profit').value, 數量: +$('k-qty').value, 預購: $('k-pre').checked, 是否活動日: 活, 日期: $('k-date').value, 含固定費: $('k-fix').checked });
       if (r.錯誤) { out.innerHTML = `<span class="bad">${r.錯誤}</span>`; return; }
@@ -201,7 +221,7 @@ const App = {
             <tr><td><b>手續費合計</b></td><td class="num"><b>${百分(r.費率)}</b></td><td class="num"><b>${錢2(r.總手續費)}</b></td></tr></tbody>
         </table></div>`;
     };
-    ['k-store','k-amt','k-cur','k-wt','k-profit','k-qty','k-date','k-pre','k-fix'].forEach(id => {
+    ['k-store','k-amt','k-cur','k-wt','k-profit','k-qty','k-date','k-pre','k-fix','k-promo'].forEach(id => {
       const el = document.getElementById(id);
       el.addEventListener('input', kcalc); el.addEventListener('change', kcalc);
     });
@@ -219,13 +239,15 @@ const App = {
       const price = +document.getElementById('c-price').value;
       const date = document.getElementById('c-date').value;
       if (!p || !price) { document.getElementById('c-preview').innerHTML = '選好商品與售價後即時預覽…'; return; }
-      const r = 算單件(p, store, price, { 是否活動日: 是活動日(date, DB.取活動日()), 日期: date });
+      const 活 = document.getElementById('c-promo').checked;
+      const r = 算單件(p, store, price, { 是否活動日: 活, 日期: date });
       const cls = r.毛利 >= 0 ? 'good' : 'bad';
       document.getElementById('c-preview').innerHTML =
-        `單件毛利 <b class="${cls}">${錢(r.毛利)}</b>（費率 ${百分(r.費率)}）`;
+        `單件毛利 <b class="${cls}">${錢(r.毛利)}</b>（費率 ${百分(r.費率)}${活 ? `，含活動日 +${百分(取制(store, date).活動加成)}` : ''}）`;
     };
-    ['c-store','c-prod','c-price','c-date'].forEach(id => {
+    ['c-store','c-prod','c-price','c-date','c-promo'].forEach(id => {
       document.getElementById(id).addEventListener('input', preview);
+      document.getElementById(id).addEventListener('change', preview);
     });
     document.getElementById('c-add').addEventListener('click', () => {
       const p = DB.取商品()[+document.getElementById('c-prod').value];
@@ -235,7 +257,8 @@ const App = {
       if (!price) return alert('請輸入售價');
       this.cart.push({ 商品: p, 售價: price, 數量: qty,
         store: document.getElementById('c-store').value,
-        date: document.getElementById('c-date').value });
+        date: document.getElementById('c-date').value,
+        活動: document.getElementById('c-promo').checked });
       document.getElementById('c-price').value = '';
       document.getElementById('c-qty').value = '1';
       this.renderCart();
@@ -253,8 +276,9 @@ const App = {
     // 以第一筆的賣場/日期作為整張訂單（同一訂單同賣場同日）
     const storeKey = this.cart[0].store, date = this.cart[0].date;
     const store = DB.取賣場()[storeKey];
+    const 活 = this.cart[0].活動 !== undefined ? !!this.cart[0].活動 : 是活動日(date, DB.取活動日());
     const 明細 = this.cart.map(c => ({ 商品: c.商品, 售價: c.售價, 數量: c.數量 }));
-    const o = 算訂單(明細, store, { 是否活動日: 是活動日(date, DB.取活動日()), 日期: date });
+    const o = 算訂單(明細, store, { 是否活動日: 活, 日期: date });
 
     body.innerHTML = o.列.map((r,i) => {
       const c = this.cart[i];
@@ -276,7 +300,6 @@ const App = {
       b.addEventListener('click', () => { this.cart.splice(+b.dataset.del,1); this.renderCart(); }));
 
     const mcls = o.訂單毛利 >= 0 ? 'good' : 'bad';
-    const 活 = 是活動日(date, DB.取活動日());
     sum.innerHTML = `
       <div class="kpis" style="margin-top:16px">
         <div class="kpi"><div class="label">訂單總售價</div><div class="value">${錢(o.總售價)}</div>
