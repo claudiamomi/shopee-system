@@ -98,6 +98,21 @@ function 算調價(商品, 賣場參數, 售價) {
   return { 基準售價, 舊毛利, 新毛利, 建議售價, 漲價: 建議售價 - 售價, 達標: 售價 >= 建議售價, 舊費率: 舊.費率, 新費率: 新.費率 };
 }
 
+// 各賣場售價：CC（及其他）用 p.售價；愛屋用 p.愛屋售價，沒填（0／空白）＝跟 CC 同價
+function 賣場售價(p, k) {
+  if (k === '愛屋') { const v = Number(p.愛屋售價); if (v > 0) return v; }
+  return Number(p.售價) || 0;
+}
+// 各賣場舊售價（12/11 新制前）：愛屋沒填＝跟 CC 的舊售價相同
+function 賣場舊售價(p, k) {
+  if (k === '愛屋') { const v = Number(p.愛屋舊售價); if (v > 0) return v; }
+  return Number(p.舊售價) || 0;
+}
+// 該賣場的調價建議（用該賣場自己的售價與舊售價）
+function 算賣場調價(p, k, 賣場參數) {
+  return 算調價(Object.assign({}, p, { 舊售價: 賣場舊售價(p, k) }), 賣場參數, 賣場售價(p, k));
+}
+
 // 金額/百分比格式化
 function 錢(n) {
   return 'NT$' + Math.round(Number(n) || 0).toLocaleString('en-US');

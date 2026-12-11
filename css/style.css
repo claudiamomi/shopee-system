@@ -272,3 +272,11 @@ tr.need-map td:first-child { box-shadow: inset 3px 0 0 var(--shopee); }
 .promo-chip.next { box-shadow: 0 0 0 2px #ee4d2d66; }
 .promo-pastbox { margin-top: 8px; }
 .promo-pastbox summary { cursor: pointer; color: #666; padding: 4px 0; }
+
+/* 商品成本表：兩賣場售價分欄、表格內直接改價 */
+.p-table .p-price { width: 78px; padding: 4px 6px; text-align: right; border: 1px solid #ddd; border-radius: 6px; font: inherit; background: #fff; }
+.p-table .p-price:focus { outline: none; border-color: #ee4d2d; box-shadow: 0 0 0 2px rgba(238,77,45,.15); }
+.p-table .p-price::placeholder { color: #aaa; font-size: 12px; }
+.p-table th.p-store-cc { background: #fff4ef; }
+.p-table th.p-store-ay { background: #eef6ff; }
+.p-table tr.row-flash td { background: #fff7d6; transition: background .3s; }

@@ -308,12 +308,12 @@ const App = {
       usd += 單價 * qty;
       ntd += (單價 * SPEC.匯率 + (Number(p.重量lb)||0) * SPEC.空運費_每磅) * qty;
       件數 += qty;
-      const 售價 = Number(p.售價) || 0;
+      const 售價 = 賣場售價(p, 'CC'), 愛屋價 = 賣場售價(p, '愛屋');
       if (售價 > 0) {
         const 商品 = { 進貨USD: 單價, 重量lb: Number(p.重量lb)||0, 屬性: p.屬性 };
-        // 每品項扣一次該賣場固定費（CC $60／愛屋 $0），不隨數量倍增
+        // 每品項扣一次該賣場固定費（CC $65／愛屋 $0），不隨數量倍增；兩賣場各用自己的售價
         if (賣場.CC)   毛利CC   += 算單件(商品, 賣場.CC,   售價, {}).毛利 * qty - (Number(賣場.CC.固定費)   || 0);
-        if (賣場.愛屋) 毛利愛屋 += 算單件(商品, 賣場.愛屋, 售價, {}).毛利 * qty - (Number(賣場.愛屋.固定費) || 0);
+        if (賣場.愛屋) 毛利愛屋 += 算單件(商品, 賣場.愛屋, 愛屋價, {}).毛利 * qty - (Number(賣場.愛屋.固定費) || 0);
       } else {
         未定價 += qty;
       }
@@ -1223,7 +1223,7 @@ const App = {
   renderProducts() {
     return `
     <div class="page-head"><h1>商品成本表</h1>
-      <p>所有品項的主檔（CC、愛屋 共用一份）。改成本只改這裡，兩個賣場同步。毛利可切換「平日／活動日」計算；紅字＝毛利低於 200（含賠錢）。</p></div>
+      <p>所有品項的主檔（CC、愛屋 共用一份成本）。<b>兩個賣場售價分開</b>，直接在表格內改售價、毛利即時更新（愛屋售價空白＝跟 CC 同價）。毛利可切換「平日／活動日」計算；紅字＝毛利低於 200（含賠錢）。</p></div>
     <div class="hint">目前為示範資料：僅 NAC 有真實成本與售價，其餘待補。填了售價才會算毛利。</div>
     <div class="card">
       <div class="toolbar">
@@ -1232,7 +1232,7 @@ const App = {
         <button class="btn" id="p-mode" title="切換毛利計算：平日／活動日（促銷檔期加收）"></button>
         <button class="btn" id="p-adjust" title="新制（12/11）要維持舊制毛利，各商品售價該漲多少">💰 調價建議</button>
         <button class="btn" id="p-up6" title="愛屋全部商品售價統一 ×1.06（無條件進位）">⬆️ 愛屋 +6%</button>
-        <button class="btn" id="p-up6csv" title="下載愛屋 +6% 新售價清單（貨號、品名、目前售價、新售價）" style="display:none">⬇️ 下載清單</button>
+        <button class="btn" id="p-up6csv" title="下載愛屋 +6% 新售價清單（貨號、品名、愛屋目前售價、新售價、毛利）" style="display:none">⬇️ 下載清單</button>
         <div class="spacer"></div>
         <button class="btn btn-danger" id="p-delsel" disabled>🗑 刪除選取</button>
         <button class="btn btn-primary" id="p-add">➕ 新增商品</button>
@@ -1242,8 +1242,9 @@ const App = {
         <thead><tr>
           <th style="width:32px"><input type="checkbox" id="p-all" title="全選（目前顯示的）"></th>
           <th>貨號</th><th>品名</th>
-          <th class="num">進貨USD</th><th class="num">單件成本</th><th class="num">售價</th>
-          <th class="num"><span class="p-col-title">CC 毛利</span><br><small class="p-mode-tag muted" style="font-weight:normal"></small></th><th class="num"><span class="p-col-title">愛屋 毛利</span><br><small class="p-mode-tag muted" style="font-weight:normal"></small></th><th class="sticky-act"></th>
+          <th class="num">進貨USD</th><th class="num">單件成本</th>
+          <th class="num p-store-cc">CC 售價</th><th class="num p-store-cc"><span class="p-col-title">CC 毛利</span><br><small class="p-mode-tag muted" style="font-weight:normal"></small></th>
+          <th class="num p-store-ay">愛屋 售價</th><th class="num p-store-ay"><span class="p-col-title">愛屋 毛利</span><br><small class="p-mode-tag muted" style="font-weight:normal"></small></th><th class="sticky-act"></th>
         </tr></thead>
         <tbody id="p-body"></tbody>
       </table></div>
@@ -1258,13 +1259,13 @@ const App = {
     let n = { CC: 0, 愛屋: 0 }, priced = 0;
     list.forEach(p => {
       if (!(Number(p.售價) > 0)) return; priced++;
-      ['CC','愛屋'].forEach(k => { const a = 賣場[k] && 算調價(p, 賣場[k], p.售價); if (a && !a.達標) n[k]++; });
+      ['CC','愛屋'].forEach(k => { const a = 賣場[k] && 算賣場調價(p, k, 賣場[k]); if (a && !a.達標) n[k]++; });
     });
     const 說 = k => { const s = 賣場[k]; if (!s) return ''; const a = 算調價({進貨USD:0,重量lb:0,屬性:'現貨'}, s, 1000) || {};
       const 舊固 = 取制(s, '2000-01-01').賣場.固定費 || 0;
       return `${k}：舊 ${百分(a.舊費率)}${舊固 ? '＋$'+舊固 : ''} → 新 ${百分(a.新費率)}${s.固定費 ? '＋$'+s.固定費 : ''}`; };
     return `💰 <b>調價建議</b>（以「活動日」為基準，維持舊制毛利；現貨照算、預購再 +${百分(SPEC.超長備貨加成)}）　現貨費率 ${說('CC')}　｜　${說('愛屋')}<br>
-      有售價 ${priced} 項：CC 還有 <b>${n.CC}</b> 項未達標、愛屋 <b>${n.愛屋}</b> 項未達標。格內＝建議售價（目前售價已達標／還差多少），下方小字＝毛利 舊（以舊售價、舊制算）→ 新（目前售價、新制）。舊售價可在「編輯」修改。`;
+      有售價 ${priced} 項：CC 還有 <b>${n.CC}</b> 項未達標、愛屋 <b>${n.愛屋}</b> 項未達標。毛利格內＝該賣場建議售價（該賣場目前售價已達標／還差多少），下方小字＝毛利 舊（以該賣場舊售價、舊制算）→ 新（目前售價、新制）。各賣場舊售價可在「編輯」修改。`;
   },
   afterProducts() {
     const draw = (kw='', brand='') => {
@@ -1279,30 +1280,35 @@ const App = {
       const rows = list.map((p,i)=>({p,i})).filter(({p}) =>
         (!kw || (p.貨號+p.品名).toLowerCase().includes(kw.toLowerCase())) &&
         (!brand || ((p.品牌||'').trim() || '（未分類）') === brand));
-      if (!rows.length) { body.innerHTML = `<tr><td colspan="9" class="empty">找不到符合的商品</td></tr>`; updateSel(); return; }
+      if (!rows.length) { body.innerHTML = `<tr><td colspan="10" class="empty">找不到符合的商品</td></tr>`; updateSel(); return; }
       body.innerHTML = rows.map(({p,i}) => {
         const 空運費 = (Number(p.重量lb)||0)*SPEC.空運費_每磅;
         const 成本 = (Number(p.進貨USD)||0)*SPEC.匯率 + 空運費;
-        const 售價 = Number(p.售價)||0;
         const marginCell = (storeKey) => {
+          const 售價 = 賣場售價(p, storeKey);
           if (!售價) return '<td class="num"><span class="muted">—</span></td>';
-          if (漲6) {
-            if (storeKey !== '愛屋') return '<td class="num"><span class="muted">—</span></td>';
+          if (漲6 && storeKey === '愛屋') {
             const 新 = this._up6(售價);
             const m = this._up6m(p, 賣場[storeKey], 新);
             return `<td class="num"><b>${錢(新)}</b> <small class="muted">（+${新 - 售價}）</small><br><small class="${m.平日 < 200 ? 'bad' : 'good'}">平日毛利 ${錢(m.平日)}</small>・<small class="${m.活動 < 200 ? 'bad' : 'good'}">活動日 ${錢(m.活動)}</small></td>`;
           }
           if (調價) {
-            const a = 算調價(p, 賣場[storeKey], 售價);
+            const a = 算賣場調價(p, storeKey, 賣場[storeKey]);
             if (!a) return '<td class="num"><span class="muted">—</span></td>';
             const up = a.達標 ? `<span class="good">✓ 已達標</span>` : `<span class="bad">還差 +${a.漲價}</span>`;
             const 舊價 = a.基準售價 !== 售價 ? `舊價${a.基準售價}・` : '';
             return `<td class="num"><b>${錢(a.建議售價)}</b> ${up}<br><small class="muted">${p.屬性 === '預購' ? '預購' : '現貨'}・${舊價}毛利 ${錢(a.舊毛利)}→${錢(a.新毛利)}</small></td>`;
           }
           // 新制費率；活動日模式加收促銷檔期費率。每件扣一次該賣場固定費（CC $65）
-          const m = 算單件(p, 賣場[storeKey], 售價, { 是否活動日: 活動 }).毛利 - (Number(賣場[storeKey].固定費) || 0);
+          const m = 算單件(p, 賣場[storeKey], 售價, { 是否活動日: 活動 && !漲6 }).毛利 - (Number(賣場[storeKey].固定費) || 0);
           const cls = m < 200 ? 'bad' : 'good'; // 毛利低於 200 反紅（含賠錢）
           return `<td class="num ${cls}"><b>${錢(m)}</b></td>`;
+        };
+        // 售價格：表格內直接改（愛屋空白＝跟 CC 同價，以灰字提示）
+        const priceCell = k => {
+          const own = k === '愛屋' ? (Number(p.愛屋售價) || '') : (Number(p.售價) || '');
+          const ph = k === '愛屋' ? (Number(p.售價) ? '同CC ' + Number(p.售價) : '') : '';
+          return `<input class="p-price" type="number" min="0" step="1" data-i="${i}" data-k="${k}" value="${own}" placeholder="${ph}">`;
         };
         const brandTag = p.品牌 ? `<span class="brandtag">${p.品牌}</span> ` : '';
         return `<tr>
@@ -1310,8 +1316,8 @@ const App = {
           <td class="nowrap"><b>${p.貨號}</b></td><td class="pname">${brandTag}${p.品名}</td>
           <td class="num">${p.進貨USD ? '$'+Number(p.進貨USD).toFixed(2) : '<span class="muted">—</span>'}</td>
           <td class="num">${錢(成本)}</td>
-          <td class="num">${售價?錢(售價):'<span class="muted">—</span>'}</td>
-          ${marginCell('CC')}${marginCell('愛屋')}
+          <td class="num">${priceCell('CC')}</td>${marginCell('CC')}
+          <td class="num">${priceCell('愛屋')}</td>${marginCell('愛屋')}
           <td class="sticky-act"><div class="row-actions">
             <button class="btn btn-sm" data-edit="${i}">編輯</button>
             <button class="btn btn-sm btn-danger" data-del="${i}">刪</button>
@@ -1323,6 +1329,18 @@ const App = {
         const l = DB.取商品(); l.splice(+b.dataset.del,1); DB.存商品(l); redraw();
       }));
       body.querySelectorAll('.p-chk').forEach(c => c.addEventListener('change', updateSel));
+      // 表格內改售價：失焦或 Enter 即存（愛屋清空＝回到跟 CC 同價）
+      body.querySelectorAll('.p-price').forEach(inp => inp.addEventListener('change', () => {
+        const l = DB.取商品(), p = l[+inp.dataset.i]; if (!p) return;
+        const v = Math.max(0, Math.round(Number(inp.value) || 0));
+        if (inp.dataset.k === '愛屋') { if (v > 0) p.愛屋售價 = v; else delete p.愛屋售價; }
+        else p.售價 = v;
+        DB.存商品(l);
+        const y = window.scrollY; redraw(); window.scrollTo(0, y);
+        const back = document.querySelector(`.p-price[data-i="${inp.dataset.i}"][data-k="${inp.dataset.k}"]`);
+        if (back) { const tr = back.closest('tr'); tr.classList.add('row-flash'); setTimeout(() => tr.classList.remove('row-flash'), 1500); }
+      }));
+      body.querySelectorAll('.p-price').forEach(inp => inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); }));
       if (allBox) allBox.checked = false;
       updateSel();
     };
@@ -1348,8 +1366,8 @@ const App = {
       modeBtn.className = 活 ? 'btn btn-primary' : 'btn';
       adjBtn.className = 調 ? 'btn btn-primary' : 'btn';
       const 欄 = ['CC', '愛屋'];
-      document.querySelectorAll('.p-col-title').forEach((t, i) => t.textContent = 漲 ? (i ? '愛屋 新售價（+6%）與毛利' : 'CC（不調）') : 欄[i] + (調 ? ' 建議售價' : ' 毛利'));
-      document.querySelectorAll('.p-mode-tag').forEach(t => t.textContent = 漲 ? '目前售價×1.06 進位' : 調 ? '新制 活動日' : (活 ? '活動日' : '平日'));
+      document.querySelectorAll('.p-col-title').forEach((t, i) => t.textContent = 漲 ? (i ? '愛屋 +6% 新售價與毛利' : 'CC 毛利') : 欄[i] + (調 ? ' 建議售價' : ' 毛利'));
+      document.querySelectorAll('.p-mode-tag').forEach((t, i) => t.textContent = 漲 ? (i ? '愛屋售價×1.06 進位' : '平日') : 調 ? '新制 活動日' : (活 ? '活動日' : '平日'));
     };
     const setMode = m => { this._pMode = m; localStorage.setItem('p-mode', m); paintMode(); redraw(); };
     modeBtn.addEventListener('click', () => setMode(this._pMode === '活動' ? '平日' : '活動'));
@@ -1357,9 +1375,9 @@ const App = {
     document.getElementById('p-up6').addEventListener('click', () => setMode(this._pMode === '漲6' ? '平日' : '漲6'));
     document.getElementById('p-up6csv').addEventListener('click', () => {
       const 愛 = DB.取賣場()['愛屋'];
-      const rows = DB.取商品().filter(p => Number(p.售價) > 0).map(p => { const 舊 = Number(p.售價), 新 = this._up6(舊), m = this._up6m(p, 愛, 新);
+      const rows = DB.取商品().filter(p => 賣場售價(p, '愛屋') > 0).map(p => { const 舊 = 賣場售價(p, '愛屋'), 新 = this._up6(舊), m = this._up6m(p, 愛, 新);
         return [p.貨號, p.品名, 舊, 新, 新 - 舊, Math.round(m.平日), Math.round(m.活動)].map(v => '"' + String(v).replace(/"/g, '""') + '"').join(','); });
-      const csv = '\ufeff貨號,品名,目前售價,新售價(+6%),漲價,新售價平日毛利,新售價活動日毛利\n' + rows.join('\n');
+      const csv = '\ufeff貨號,品名,愛屋目前售價,新售價(+6%),漲價,新售價平日毛利,新售價活動日毛利\n' + rows.join('\n');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
       a.download = '愛屋調漲6%清單.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     });
@@ -1438,8 +1456,10 @@ const App = {
             <option ${p.屬性==='預購'?'selected':''}>預購</option>
           </select></div>
         <div class="grid grid-2">
-          ${g('蝦皮售價 NT$（填了才算毛利，CC/愛屋 共用此售價）', p.售價||0, '售價')}
-          ${g('舊售價 NT$（12/11 新制前的售價，調價建議以此算舊毛利；空白＝用目前售價）', p.舊售價||'', '舊售價')}
+          ${g('CC 售價 NT$（填了才算毛利）', p.售價||0, '售價')}
+          ${g('CC 舊售價 NT$（12/11 新制前的售價，調價建議以此算舊毛利；空白＝用目前售價）', p.舊售價||'', '舊售價')}
+          ${g('愛屋 售價 NT$（空白＝跟 CC 同價）', p.愛屋售價||'', '愛屋售價')}
+          ${g('愛屋 舊售價 NT$（空白＝跟 CC 舊售價相同）', p.愛屋舊售價||'', '愛屋舊售價')}
         </div>
         ${g('LE Item#（選填）', p.LEItem||'', 'LEItem')}
         <div class="toolbar" style="margin-top:8px">
@@ -1467,6 +1487,8 @@ const App = {
       const obj = { 貨號:v('貨號').trim(), 品名:v('品名').trim(), 品牌,
         進貨USD:+v('進貨USD')||0, 重量lb:+v('重量lb')||0, 屬性:v('屬性'),
         售價:+v('售價')||0, 舊售價:+v('舊售價')||0, LEItem:v('LEItem').trim(), 別名:(idx>=0?(list[idx].別名||[]):[]) };
+      if (+v('愛屋售價') > 0) obj.愛屋售價 = +v('愛屋售價');
+      if (+v('愛屋舊售價') > 0) obj.愛屋舊售價 = +v('愛屋舊售價');
       if (!obj.貨號 || !obj.品名) return alert('貨號與品名必填');
       const l = DB.取商品();
       if (idx>=0) l[idx]=obj; else l.push(obj);
