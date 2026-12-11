@@ -1615,7 +1615,10 @@ const App = {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return alert('請先選日期');
       const l = DB.取活動日();
       if (l.indexOf(d) !== -1) return alert('這天已經是活動日');
-      DB.存活動日(l.concat(d).sort()); redraw();
+      DB.存活動日(l.concat(d).sort());
+      const 營 = DB.取營業活動日();                       // 新增的活動日預設「營業」（點一下可改關店）
+      if (營.indexOf(d) === -1) DB.存營業活動日(營.concat(d).sort());
+      redraw();
     });
   },
   afterStores() {
