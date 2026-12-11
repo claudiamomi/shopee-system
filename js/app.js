@@ -1250,6 +1250,8 @@ const App = {
     </div>`;
   },
   // 愛屋統一調漲 6%：無條件進位到整數元
+  // 新售價下的愛屋毛利（新制、依商品現貨／預購；每件扣一次固定費）
+  _up6m(p, 賣場, 新價) { const f = Number(賣場.固定費) || 0; return { 平日: 算單件(p, 賣場, 新價, {}).毛利 - f, 活動: 算單件(p, 賣場, 新價, { 是否活動日: true }).毛利 - f }; },
   _up6(售價) { return Math.ceil(Number(售價) * 1.06 - 1e-9); },
   // 調價建議模式的說明列（比較基準＋需漲價品項數）
   _adjustNote(list, 賣場) {
@@ -1287,7 +1289,8 @@ const App = {
           if (漲6) {
             if (storeKey !== '愛屋') return '<td class="num"><span class="muted">—</span></td>';
             const 新 = this._up6(售價);
-            return `<td class="num"><b>${錢(新)}</b> <small class="muted">（+${新 - 售價}）</small></td>`;
+            const m = this._up6m(p, 賣場[storeKey], 新);
+            return `<td class="num"><b>${錢(新)}</b> <small class="muted">（+${新 - 售價}）</small><br><small class="${m.平日 < 200 ? 'bad' : 'good'}">平日毛利 ${錢(m.平日)}</small>・<small class="${m.活動 < 200 ? 'bad' : 'good'}">活動日 ${錢(m.活動)}</small></td>`;
           }
           if (調價) {
             const a = 算調價(p, 賣場[storeKey], 售價);
@@ -1345,7 +1348,7 @@ const App = {
       modeBtn.className = 活 ? 'btn btn-primary' : 'btn';
       adjBtn.className = 調 ? 'btn btn-primary' : 'btn';
       const 欄 = ['CC', '愛屋'];
-      document.querySelectorAll('.p-col-title').forEach((t, i) => t.textContent = 漲 ? (i ? '愛屋 新售價（+6%）' : 'CC（不調）') : 欄[i] + (調 ? ' 建議售價' : ' 毛利'));
+      document.querySelectorAll('.p-col-title').forEach((t, i) => t.textContent = 漲 ? (i ? '愛屋 新售價（+6%）與毛利' : 'CC（不調）') : 欄[i] + (調 ? ' 建議售價' : ' 毛利'));
       document.querySelectorAll('.p-mode-tag').forEach(t => t.textContent = 漲 ? '目前售價×1.06 進位' : 調 ? '新制 活動日' : (活 ? '活動日' : '平日'));
     };
     const setMode = m => { this._pMode = m; localStorage.setItem('p-mode', m); paintMode(); redraw(); };
@@ -1353,9 +1356,10 @@ const App = {
     adjBtn.addEventListener('click', () => setMode(this._pMode === '調價' ? '平日' : '調價'));
     document.getElementById('p-up6').addEventListener('click', () => setMode(this._pMode === '漲6' ? '平日' : '漲6'));
     document.getElementById('p-up6csv').addEventListener('click', () => {
-      const rows = DB.取商品().filter(p => Number(p.售價) > 0).map(p => { const 舊 = Number(p.售價), 新 = this._up6(舊);
-        return [p.貨號, p.品名, 舊, 新, 新 - 舊].map(v => '"' + String(v).replace(/"/g, '""') + '"').join(','); });
-      const csv = '\ufeff貨號,品名,目前售價,新售價(+6%),漲價\n' + rows.join('\n');
+      const 愛 = DB.取賣場()['愛屋'];
+      const rows = DB.取商品().filter(p => Number(p.售價) > 0).map(p => { const 舊 = Number(p.售價), 新 = this._up6(舊), m = this._up6m(p, 愛, 新);
+        return [p.貨號, p.品名, 舊, 新, 新 - 舊, Math.round(m.平日), Math.round(m.活動)].map(v => '"' + String(v).replace(/"/g, '""') + '"').join(','); });
+      const csv = '\ufeff貨號,品名,目前售價,新售價(+6%),漲價,新售價平日毛利,新售價活動日毛利\n' + rows.join('\n');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
       a.download = '愛屋調漲6%清單.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     });
