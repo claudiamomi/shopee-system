@@ -1231,8 +1231,7 @@ const App = {
         <select id="p-brand" class="search" style="max-width:200px;flex:0 0 auto">${this._brandFilterOptions()}</select>
         <button class="btn" id="p-mode" title="切換毛利計算：平日／活動日（促銷檔期加收）"></button>
         <button class="btn" id="p-adjust" title="新制（12/11）要維持舊制毛利，各商品售價該漲多少">💰 調價建議</button>
-        <button class="btn" id="p-up6" title="愛屋全部商品售價統一 ×1.06（無條件進位）">⬆️ 愛屋 +6%</button>
-        <button class="btn" id="p-up6csv" title="下載愛屋 +6% 新售價清單（貨號、品名、愛屋目前售價、新售價、毛利）" style="display:none">⬇️ 下載清單</button>
+        <button class="btn" id="p-aycsv" title="下載愛屋改價清單（貨號、品名、愛屋舊售價、目前售價、漲價、毛利），拿去蝦皮後台改價">⬇️ 愛屋改價清單</button>
         <div class="spacer"></div>
         <button class="btn btn-danger" id="p-delsel" disabled>🗑 刪除選取</button>
         <button class="btn btn-primary" id="p-add">➕ 新增商品</button>
@@ -1250,8 +1249,7 @@ const App = {
       </table></div>
     </div>`;
   },
-  // 愛屋統一調漲 6%：無條件進位到整數元
-  // 新售價下的愛屋毛利（新制、依商品現貨／預購；每件扣一次固定費）
+  // 指定售價下的毛利（新制、依商品現貨／預購；每件扣一次固定費）
   _up6m(p, 賣場, 新價) { const f = Number(賣場.固定費) || 0; return { 平日: 算單件(p, 賣場, 新價, {}).毛利 - f, 活動: 算單件(p, 賣場, 新價, { 是否活動日: true }).毛利 - f }; },
   _up6(售價) { return Math.ceil(Number(售價) * 1.06 - 1e-9); },
   // 調價建議模式的說明列（比較基準＋需漲價品項數）
@@ -1273,7 +1271,6 @@ const App = {
       const 賣場 = DB.取賣場();
       const 活動 = this._pMode === '活動';
       const 調價 = this._pMode === '調價';
-      const 漲6 = this._pMode === '漲6';
       const body = document.getElementById('p-body');
       const note = document.getElementById('p-adjust-note');
       if (note) { note.style.display = 調價 ? '' : 'none'; if (調價) note.innerHTML = this._adjustNote(list, 賣場); }
@@ -1287,11 +1284,6 @@ const App = {
         const marginCell = (storeKey) => {
           const 售價 = 賣場售價(p, storeKey);
           if (!售價) return '<td class="num"><span class="muted">—</span></td>';
-          if (漲6 && storeKey === '愛屋') {
-            const 新 = this._up6(售價);
-            const m = this._up6m(p, 賣場[storeKey], 新);
-            return `<td class="num"><b>${錢(新)}</b> <small class="muted">（+${新 - 售價}）</small><br><small class="${m.平日 < 200 ? 'bad' : 'good'}">平日毛利 ${錢(m.平日)}</small>・<small class="${m.活動 < 200 ? 'bad' : 'good'}">活動日 ${錢(m.活動)}</small></td>`;
-          }
           if (調價) {
             const a = 算賣場調價(p, storeKey, 賣場[storeKey]);
             if (!a) return '<td class="num"><span class="muted">—</span></td>';
@@ -1300,7 +1292,7 @@ const App = {
             return `<td class="num"><b>${錢(a.建議售價)}</b> ${up}<br><small class="muted">${p.屬性 === '預購' ? '預購' : '現貨'}・${舊價}毛利 ${錢(a.舊毛利)}→${錢(a.新毛利)}</small></td>`;
           }
           // 新制費率；活動日模式加收促銷檔期費率。每件扣一次該賣場固定費（CC $65）
-          const m = 算單件(p, 賣場[storeKey], 售價, { 是否活動日: 活動 && !漲6 }).毛利 - (Number(賣場[storeKey].固定費) || 0);
+          const m = 算單件(p, 賣場[storeKey], 售價, { 是否活動日: 活動 }).毛利 - (Number(賣場[storeKey].固定費) || 0);
           const cls = m < 200 ? 'bad' : 'good'; // 毛利低於 200 反紅（含賠錢）
           return `<td class="num ${cls}"><b>${錢(m)}</b></td>`;
         };
@@ -1308,7 +1300,9 @@ const App = {
         const priceCell = k => {
           const own = k === '愛屋' ? (Number(p.愛屋售價) || '') : (Number(p.售價) || '');
           const ph = k === '愛屋' ? (Number(p.售價) ? '同CC ' + Number(p.售價) : '') : '';
-          return `<input class="p-price" type="number" min="0" step="1" data-i="${i}" data-k="${k}" value="${own}" placeholder="${ph}">`;
+          const now = 賣場售價(p, k), old = 賣場舊售價(p, k);
+          const hint = old && now && old !== now ? `<br><small class="muted">舊 ${old}（${now > old ? '+' : ''}${now - old}）</small>` : '';
+          return `<input class="p-price" type="number" min="0" step="1" data-i="${i}" data-k="${k}" value="${own}" placeholder="${ph}">${hint}`;
         };
         const brandTag = p.品牌 ? `<span class="brandtag">${p.品牌}</span> ` : '';
         return `<tr>
@@ -1359,27 +1353,25 @@ const App = {
     if (!this._pMode) this._pMode = localStorage.getItem('p-mode') || '平日';
     const adjBtn = document.getElementById('p-adjust');
     const paintMode = () => {
-      const 活 = this._pMode === '活動', 調 = this._pMode === '調價', 漲 = this._pMode === '漲6';
-      document.getElementById('p-up6').className = 漲 ? 'btn btn-primary' : 'btn';
-      document.getElementById('p-up6csv').style.display = 漲 ? '' : 'none';
+      if (this._pMode === '漲6') this._pMode = '平日';   // 舊的「愛屋 +6%」模式已移除
+      const 活 = this._pMode === '活動', 調 = this._pMode === '調價';
       modeBtn.textContent = 活 ? `🎉 活動日（+${百分(SPEC.活動日加成)}）` : '📅 平日';
       modeBtn.className = 活 ? 'btn btn-primary' : 'btn';
       adjBtn.className = 調 ? 'btn btn-primary' : 'btn';
       const 欄 = ['CC', '愛屋'];
-      document.querySelectorAll('.p-col-title').forEach((t, i) => t.textContent = 漲 ? (i ? '愛屋 +6% 新售價與毛利' : 'CC 毛利') : 欄[i] + (調 ? ' 建議售價' : ' 毛利'));
-      document.querySelectorAll('.p-mode-tag').forEach((t, i) => t.textContent = 漲 ? (i ? '愛屋售價×1.06 進位' : '平日') : 調 ? '新制 活動日' : (活 ? '活動日' : '平日'));
+      document.querySelectorAll('.p-col-title').forEach((t, i) => t.textContent = 欄[i] + (調 ? ' 建議售價' : ' 毛利'));
+      document.querySelectorAll('.p-mode-tag').forEach((t, i) => t.textContent = 調 ? '新制 活動日' : (活 ? '活動日' : '平日'));
     };
     const setMode = m => { this._pMode = m; localStorage.setItem('p-mode', m); paintMode(); redraw(); };
     modeBtn.addEventListener('click', () => setMode(this._pMode === '活動' ? '平日' : '活動'));
     adjBtn.addEventListener('click', () => setMode(this._pMode === '調價' ? '平日' : '調價'));
-    document.getElementById('p-up6').addEventListener('click', () => setMode(this._pMode === '漲6' ? '平日' : '漲6'));
-    document.getElementById('p-up6csv').addEventListener('click', () => {
+    document.getElementById('p-aycsv').addEventListener('click', () => {
       const 愛 = DB.取賣場()['愛屋'];
-      const rows = DB.取商品().filter(p => 賣場售價(p, '愛屋') > 0).map(p => { const 舊 = 賣場售價(p, '愛屋'), 新 = this._up6(舊), m = this._up6m(p, 愛, 新);
+      const rows = DB.取商品().filter(p => 賣場售價(p, '愛屋') > 0).map(p => { const 新 = 賣場售價(p, '愛屋'), 舊 = 賣場舊售價(p, '愛屋') || 新, m = this._up6m(p, 愛, 新);
         return [p.貨號, p.品名, 舊, 新, 新 - 舊, Math.round(m.平日), Math.round(m.活動)].map(v => '"' + String(v).replace(/"/g, '""') + '"').join(','); });
-      const csv = '\ufeff貨號,品名,愛屋目前售價,新售價(+6%),漲價,新售價平日毛利,新售價活動日毛利\n' + rows.join('\n');
+      const csv = '\ufeff貨號,品名,愛屋舊售價,愛屋新售價,漲價,平日毛利,活動日毛利\n' + rows.join('\n');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-      a.download = '愛屋調漲6%清單.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      a.download = '愛屋改價清單.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     });
     paintMode();
     search.addEventListener('input', redraw);
