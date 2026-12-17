@@ -16,6 +16,18 @@ const App = {
     }
     this.go('calc');
     this.updateCloudBadge();
+    // 分頁放著很久再切回來 → 自動重抓雲端，避免拿舊資料改東西（有未上傳的改動就不抓，免得蓋掉）
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState !== 'visible' || !Cloud.enabled()) return;
+      if (Date.now() - (Cloud._lastSync || 0) < 3 * 60 * 1000) return;
+      if (Cloud._pending && Object.keys(Cloud._pending).length) return;
+      if (Cloud.status === 'syncing') return;
+      await Cloud.syncIn(); this.updateCloudBadge();
+      // 只在「採購批次列表」畫面時重畫（明細頁、試算機、表單不動，免得打斷操作；資料已更新，下次切頁就是新的）
+      const ae = document.activeElement;
+      const typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+      if (!typing && this.view === 'purchases' && document.getElementById('b-add')) this.go('purchases');
+    });
   },
 
   // 尚未與雲端同步時，頁首顯示的醒目警告（附重試鈕）。同步成功後不出現。

@@ -324,6 +324,8 @@ const Cloud = {
           const 待確認 = DB._dropImported(j.pending || []);   // 待確認以雲端為準，但剔除「訂單號已在採購批次裡」的殘留（已確認過又被機器人重讀）
           DB._setPendingLocal(待確認);
           if (待確認.length !== (j.pending || []).length) this.setPending(待確認); // 順手清掉雲端的殘留
+          this._rememberBase(j.data);                        // 記下雲端現有的批次／訂單 id（合併時判斷「別處新增」vs「本機刪除」）
+          this._lastSync = Date.now();
           this.status = 'ok';
           this.synced = true;                                // ✅ 這台已與雲端對齊，之後才准推雲端
           return;
@@ -389,10 +391,19 @@ const Cloud = {
       if (pend.賣場) d.賣場 = pend.賣場;
       if (pend.活動日) d.活動日 = pend.活動日;
       if (pend.營業活動日) d.營業活動日 = pend.營業活動日;
-      if (pend.採購) d.採購 = pend.採購;
-      if (pend.訂單) d.訂單 = pend.訂單;
+      // ⭐ 防護三（逐筆合併）：採購／訂單不整包蓋，雲端有、本機沒有的批次
+      //    若是「別的分頁／裝置後來新增的」就保留，只有本機上次同步時看過、後來刪掉的才真的刪。
+      //    （2026-12-17 事故：開了好幾天的舊分頁改 1207 狀態，整包上傳把 1214、1215 四批蓋掉）
+      if (pend.採購) d.採購 = this._mergeById(pend.採購, d.採購, '採購');
+      if (pend.訂單) d.訂單 = this._mergeById(pend.訂單, d.訂單, '訂單');
       if (pend.params) { d.匯率 = pend.params.匯率; d.空運費_每磅 = pend.params.空運費_每磅; }
       await this._post('saveData', d);
+      this._rememberBase(d); this._lastSync = Date.now();
+      // 合併後雲端比本機多（別處新增的批次）→ 寫回本機並重畫，畫面才看得到
+      if ((pend.採購 && d.採購.length !== pend.採購.length) || (pend.訂單 && d.訂單.length !== pend.訂單.length)) {
+        DB._overwriteMain({ 採購: d.採購, 訂單: d.訂單 });
+        if (typeof App !== 'undefined' && App.view && App.go) App.go(App.view);
+      }
     } catch (e) {
       // 抓不到雲端最新 → 改動放回佇列、稍後重試，絕不用本機整包硬蓋雲端
       this._pending = Object.assign({}, pend, this._pending || {});
@@ -401,6 +412,19 @@ const Cloud = {
       clearTimeout(this._timer); this._timer = setTimeout(() => this._flush(), 3000);
     }
   },
+  _base: {},
+  _rememberBase(data) {
+    ['採購', '訂單'].forEach(k => { this._base[k] = new Set(((data && data[k]) || []).map(r => r && r.id).filter(Boolean)); });
+  },
+  // 本機版本為主（含本機的修改與新增）＋雲端獨有且本機從沒看過的（別處新增）
+  _mergeById(local, cloud, key) {
+    const base = this._base[key] || new Set();
+    const have = new Set((local || []).map(r => r && r.id));
+    const extra = (cloud || []).filter(r => r && r.id && !have.has(r.id) && !base.has(r.id));
+    if (extra.length) console.warn(`[同步] ${key}：保留雲端上別處新增的 ${extra.length} 筆`, extra.map(r => r.名稱 || r.id));
+    return (local || []).concat(extra);
+  },
+
   // 待確認佇列上傳（確認/丟棄後即時寫回雲端）
   setPending(list) {
     if (!this.enabled()) return;
