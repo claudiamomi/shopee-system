@@ -279,4 +279,5 @@ tr.need-map td:first-child { box-shadow: inset 3px 0 0 var(--shopee); }
 .p-table .p-price::placeholder { color: #aaa; font-size: 12px; }
 .p-table th.p-store-cc { background: #fff4ef; }
 .p-table th.p-store-ay { background: #eef6ff; }
+.p-table th.p-store-711 { background: #eefaf0; }
 .p-table tr.row-flash td { background: #fff7d6; transition: background .3s; }
