@@ -98,16 +98,15 @@ function 算調價(商品, 賣場參數, 售價) {
   return { 基準售價, 舊毛利, 新毛利, 建議售價, 漲價: 建議售價 - 售價, 達標: 售價 >= 建議售價, 舊費率: 舊.費率, 新費率: 新.費率 };
 }
 
-// 各賣場售價：CC（及其他）用 p.售價；愛屋用 p.愛屋售價（沒填＝跟 CC 同價）；
-// 711賣貨便用 p.賣貨便售價（沒填＝CC 售價 × SPEC.賣貨便預設折扣，無條件捨去到元）
+// 各賣場售價（三個賣場各自獨立、不連動）：CC 用 p.售價、愛屋用 p.愛屋售價、711賣貨便用 p.賣貨便售價；沒填＝0（未定價）
+// 新商品第一次填 CC 售價時，App._fillStores 會一次帶入愛屋＝CC 價、賣貨便＝CC × SPEC.賣貨便預設折扣，之後各改各的
 function 賣場售價(p, k) {
-  if (k === '愛屋') { const v = Number(p.愛屋售價); if (v > 0) return v; }
-  if (k === '711賣貨便') {
-    const v = Number(p.賣貨便售價); if (v > 0) return v;
-    return Math.floor((Number(p.售價) || 0) * (SPEC.賣貨便預設折扣 || 1) + 1e-9);
-  }
+  if (k === '愛屋') return Number(p.愛屋售價) || 0;
+  if (k === '711賣貨便') return Number(p.賣貨便售價) || 0;
   return Number(p.售價) || 0;
 }
+// 賣貨便預設價（只用在第一次帶入）：CC 售價打折，無條件捨去到元
+function 賣貨便預設價(CC售價) { return Math.floor((Number(CC售價) || 0) * (SPEC.賣貨便預設折扣 || 1) + 1e-9); }
 // 各賣場舊售價（12/11 新制前）：愛屋沒填＝跟 CC 的舊售價相同
 function 賣場舊售價(p, k) {
   if (k === '愛屋') { const v = Number(p.愛屋舊售價); if (v > 0) return v; }

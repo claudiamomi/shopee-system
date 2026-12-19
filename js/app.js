@@ -1207,7 +1207,7 @@ const App = {
       hid.value = el.dataset.code; sIn.value = el.dataset.code + '｜' + el.dataset.name;
       res.style.display = 'none'; act = -1;
       const p = prods.find(x => x.貨號 === el.dataset.code);
-      if (p && 賣場售價(p, '711賣貨便') > 0) priceIn.value = 賣場售價(p, '711賣貨便');   // 預設帶賣貨便售價（空白＝CC 售價 9 折），可再改
+      if (p && 賣場售價(p, '711賣貨便') > 0) priceIn.value = 賣場售價(p, '711賣貨便');   // 預設帶賣貨便售價（賣貨便自己的售價），可再改
     };
     const setAct = i => { const els = items(); if (!els.length) return; act = (i + els.length) % els.length;
       els.forEach((el, k) => el.classList.toggle('active', k === act)); els[act].scrollIntoView({ block: 'nearest' }); };
@@ -1258,7 +1258,7 @@ const App = {
   renderProducts() {
     return `
     <div class="page-head"><h1>商品成本表</h1>
-      <p>所有品項的主檔（CC、愛屋、7-11 賣貨便 共用一份成本）。<b>各賣場售價分開</b>，用上方「CC／愛屋／7-11 賣貨便」切換要看哪個賣場；直接在表格內改售價、毛利即時更新，或勾選商品按「💲批次改價」一次漲跌（愛屋售價空白＝跟 CC 同價；賣貨便售價空白＝CC 售價打 9 折）。賣貨便毛利套「賣場設定」的 7-11 賣貨便手續費率與固定費，不分平日／活動日。毛利可切換「平日／活動日」計算；紅字＝毛利低於 200（含賠錢）。</p></div>
+      <p>所有品項的主檔（CC、愛屋、7-11 賣貨便 共用一份成本）。<b>各賣場售價分開</b>，用上方「CC／愛屋／7-11 賣貨便」切換要看哪個賣場；直接在表格內改售價、毛利即時更新，或勾選商品按「💲批次改價」一次漲跌（三個賣場售價各自獨立、改一個不會動到其他賣場；新商品第一次填 CC 售價時，會帶入愛屋＝CC 價、賣貨便＝CC 9 折，之後各改各的）。賣貨便毛利套「賣場設定」的 7-11 賣貨便手續費率與固定費，不分平日／活動日。毛利可切換「平日／活動日」計算；紅字＝毛利低於 200（含賠錢）。</p></div>
     <div class="hint">目前為示範資料：僅 NAC 有真實成本與售價，其餘待補。填了售價才會算毛利。</div>
     <div class="card">
       <div class="toolbar">
@@ -1309,11 +1309,18 @@ const App = {
   // 各賣場售價欄位名（商品物件上）：CC＝售價、愛屋＝愛屋售價、711賣貨便＝賣貨便售價
   _priceField(k) { return k === '愛屋' ? '愛屋售價' : k === '711賣貨便' ? '賣貨便售價' : '售價'; },
   _storeName(k) { return k === '711賣貨便' ? '賣貨便' : k; },
-  // 設定愛屋／賣貨便售價：等於預設值（愛屋＝CC 價、賣貨便＝CC 9 折）或清空 → 不另存，維持跟 CC 連動；否則存成該賣場自己的價格
+  // 設定某賣場售價（三個賣場各自獨立、不連動）；0／清空＝該賣場未定價
   _setStorePrice(p, k, v) {
-    const f = this._priceField(k), def = 賣場售價({ 售價: p.售價 }, k);
+    const f = this._priceField(k);
     v = Math.max(0, Math.round(Number(v) || 0));
-    if (v > 0 && v !== def) p[f] = v; else delete p[f];
+    if (f === '售價') { p.售價 = v; return; }
+    if (v > 0) p[f] = v; else delete p[f];
+  },
+  // 新商品第一次有 CC 售價時，愛屋／賣貨便還沒定價 → 一次帶入（愛屋＝CC 價、賣貨便＝CC 9 折）；已定價的不動、之後也不連動
+  _fillStores(p) {
+    const cc = Number(p.售價) || 0; if (!cc) return;
+    if (!(Number(p.愛屋售價) > 0)) p.愛屋售價 = cc;
+    if (!(Number(p.賣貨便售價) > 0)) p.賣貨便售價 = 賣貨便預設價(cc);
   },
   // 折數換成倍率：9 → 0.9、85 → 0.85、0.9 → 0.9；不合理（≥1 倍或 ≤0）回 null
   _parseDiscount(v) { v = Number(v); const f = v < 1 ? v : v < 10 ? v / 10 : v / 100; return f > 0 && f < 1 ? f : null; },
@@ -1366,7 +1373,7 @@ const App = {
           const cls = m < 200 ? 'bad' : 'good'; // 毛利低於 200 反紅（含賠錢）
           return `<td class="num ${cls}"><b>${錢(m)}</b></td>`;
         };
-        // 售價格：表格內直接改（愛屋空白＝跟 CC 同價、賣貨便空白＝CC 打 9 折，以灰字提示）
+        // 售價格：表格內直接改，顯示該賣場自己的售價
         const priceCell = k => {
           // 三個賣場一致：格子直接顯示該賣場「實際售價」（愛屋沒另填＝CC 價、賣貨便沒另填＝CC 9 折）
           const now = 賣場售價(p, k), old = k === '711賣貨便' ? 0 : 賣場舊售價(p, k);   // 賣貨便不分新舊制、不顯示舊價
@@ -1391,13 +1398,11 @@ const App = {
         const l = DB.取商品(); l.splice(+b.dataset.del,1); DB.存商品(l); redraw();
       }));
       body.querySelectorAll('.p-chk').forEach(c => c.addEventListener('change', updateSel));
-      // 表格內改售價：失焦或 Enter 即存（愛屋清空＝回到跟 CC 同價）
+      // 表格內改售價：失焦或 Enter 即存，只改目前這個賣場（三個賣場不連動）
       body.querySelectorAll('.p-price').forEach(inp => inp.addEventListener('change', () => {
         const l = DB.取商品(), p = l[+inp.dataset.i]; if (!p) return;
-        const v = Math.max(0, Math.round(Number(inp.value) || 0));
-        const f = this._priceField(inp.dataset.k);
-        if (f === '售價') p.售價 = v;
-        else this._setStorePrice(p, inp.dataset.k, v);
+        this._setStorePrice(p, inp.dataset.k, inp.value);
+        if (inp.dataset.k === 'CC') this._fillStores(p);      // 新商品第一次定 CC 價 → 帶入其他賣場（已定價的不動）
         DB.存商品(l);
         const y = window.scrollY; redraw(); window.scrollTo(0, y);
         const back = document.querySelector(`.p-price[data-i="${inp.dataset.i}"][data-k="${inp.dataset.k}"]`);
@@ -1474,7 +1479,7 @@ const App = {
       const k = this._pStore, 名 = this._storeName(k), list = DB.取商品(), idxs = pickedIdx();
       const f = bulkFn();
       document.getElementById('pb-scope').textContent = `改「${名}」售價，已選 ${idxs.length} 項`
-        + (k === 'CC' ? '（愛屋／賣貨便沒有另填售價的商品會跟著變）' : '');
+        + '（只改這個賣場，其他賣場不動）';
       if (!f) { pbPrev.textContent = t === 'off' ? '請輸入折數，例：9＝9 折、85＝85 折' : '請輸入數值'; pbApply.disabled = true; return; }
       const ch = idxs.map(i => list[i]).filter(Boolean).map(p => { const 舊 = 賣場售價(p, k); return { p, 舊, 新: 舊 ? Math.max(0, f(舊)) : 0 }; });
       const ok = ch.filter(c => c.舊 > 0), skip = ch.length - ok.length;
@@ -1498,7 +1503,7 @@ const App = {
       const ok = idxs.filter(i => l[i] && 賣場售價(l[i], k) > 0);
       if (!ok.length) return;
       if (!confirm(`確定把選取的 ${ok.length} 個商品「${this._storeName(k)}」售價批次修改？\n（${pbPrev.textContent.replace(/^預覽：/, '')}）`)) return;
-      ok.forEach(i => { const nv = Math.max(0, f(賣場售價(l[i], k))); if (fld === '售價') l[i].售價 = nv; else this._setStorePrice(l[i], k, nv); });
+      ok.forEach(i => { const nv = Math.max(0, f(賣場售價(l[i], k))); this._setStorePrice(l[i], k, nv); });
       DB.存商品(l);
       bulkPanel.style.display = 'none'; pbVal.value = '';
       const y = window.scrollY; redraw(); window.scrollTo(0, y);
@@ -1591,9 +1596,9 @@ const App = {
         <div class="grid grid-2">
           ${g('CC 售價 NT$（填了才算毛利）', p.售價||0, '售價')}
           ${g('CC 舊售價 NT$（12/11 新制前的售價，調價建議以此算舊毛利；空白＝用目前售價）', p.舊售價||'', '舊售價')}
-          ${g('愛屋 售價 NT$（沒改＝跟 CC 同價）', 賣場售價(p, '愛屋')||'', '愛屋售價')}
+          ${g('愛屋 售價 NT$（留空＝帶入 CC 價）', 賣場售價(p, '愛屋')||'', '愛屋售價')}
           ${g('愛屋 舊售價 NT$（空白＝跟 CC 舊售價相同）', p.愛屋舊售價||'', '愛屋舊售價')}
-          ${g('7-11 賣貨便 售價 NT$（沒改＝CC 售價打 9 折）', 賣場售價(p, '711賣貨便')||'', '賣貨便售價')}
+          ${g('7-11 賣貨便 售價 NT$（留空＝帶入 CC 9 折）', 賣場售價(p, '711賣貨便')||'', '賣貨便售價')}
         </div>
         ${g('LE Item#（選填）', p.LEItem||'', 'LEItem')}
         <div class="toolbar" style="margin-top:8px">
@@ -1621,12 +1626,10 @@ const App = {
       const obj = { 貨號:v('貨號').trim(), 品名:v('品名').trim(), 品牌,
         進貨USD:+v('進貨USD')||0, 重量lb:+v('重量lb')||0, 屬性:v('屬性'),
         售價:+v('售價')||0, 舊售價:+v('舊售價')||0, LEItem:v('LEItem').trim(), 別名:(idx>=0?(list[idx].別名||[]):[]) };
-      // 愛屋／賣貨便：原本跟 CC 連動、這次沒改 → 繼續連動（跟著新的 CC 價）；有改 → 存成自己的價格（等於預設值則仍連動）
-      [['愛屋', '愛屋售價'], ['711賣貨便', '賣貨便售價']].forEach(([k, f]) => {
-        const nv = +v(f) || 0, 原連動 = !(Number(p[f]) > 0);
-        if (原連動 && nv === 賣場售價(p, k)) return;
-        this._setStorePrice(obj, k, nv);
-      });
+      // 三個賣場售價各自獨立；愛屋／賣貨便留空且有 CC 價 → 一次帶入（愛屋＝CC、賣貨便＝CC 9 折）
+      this._setStorePrice(obj, '愛屋', v('愛屋售價'));
+      this._setStorePrice(obj, '711賣貨便', v('賣貨便售價'));
+      this._fillStores(obj);
       if (+v('愛屋舊售價') > 0) obj.愛屋舊售價 = +v('愛屋舊售價');
       if (!obj.貨號 || !obj.品名) return alert('貨號與品名必填');
       const l = DB.取商品();
@@ -1871,6 +1874,7 @@ const App = {
         list.push({ 貨號: c.貨號 || '', 品名: c.品名, 進貨USD: c.進貨USD || 0,
           重量lb: c.重量lb || 0, 屬性: c.屬性 || '預購', 品牌: c.品牌 || '',
           售價: c.售價 || 0, 別名: [] });
+        this._fillStores(list[list.length - 1]);   // 帶入愛屋／賣貨便初始售價
         added++;
       });
       if (!confirm(`將新增 ${added} 個商品（略過已存在 ${skipped} 個）。確定匯入？`)) return;
