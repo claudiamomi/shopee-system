@@ -1309,6 +1309,12 @@ const App = {
   // 各賣場售價欄位名（商品物件上）：CC＝售價、愛屋＝愛屋售價、711賣貨便＝賣貨便售價
   _priceField(k) { return k === '愛屋' ? '愛屋售價' : k === '711賣貨便' ? '賣貨便售價' : '售價'; },
   _storeName(k) { return k === '711賣貨便' ? '賣貨便' : k; },
+  // 設定愛屋／賣貨便售價：等於預設值（愛屋＝CC 價、賣貨便＝CC 9 折）或清空 → 不另存，維持跟 CC 連動；否則存成該賣場自己的價格
+  _setStorePrice(p, k, v) {
+    const f = this._priceField(k), def = 賣場售價({ 售價: p.售價 }, k);
+    v = Math.max(0, Math.round(Number(v) || 0));
+    if (v > 0 && v !== def) p[f] = v; else delete p[f];
+  },
   // 折數換成倍率：9 → 0.9、85 → 0.85、0.9 → 0.9；不合理（≥1 倍或 ≤0）回 null
   _parseDiscount(v) { v = Number(v); const f = v < 1 ? v : v < 10 ? v / 10 : v / 100; return f > 0 && f < 1 ? f : null; },
   // 指定售價下的毛利（新制、依商品現貨／預購；每件扣一次固定費）
@@ -1362,11 +1368,10 @@ const App = {
         };
         // 售價格：表格內直接改（愛屋空白＝跟 CC 同價、賣貨便空白＝CC 打 9 折，以灰字提示）
         const priceCell = k => {
-          const own = Number(p[this._priceField(k)]) || '';
-          const ph = !Number(p.售價) ? '' : k === '711賣貨便' ? 'CC9折 ' + 賣場售價({ 售價: p.售價 }, k) : k !== 'CC' ? '同CC ' + Number(p.售價) : '';
+          // 三個賣場一致：格子直接顯示該賣場「實際售價」（愛屋沒另填＝CC 價、賣貨便沒另填＝CC 9 折）
           const now = 賣場售價(p, k), old = k === '711賣貨便' ? 0 : 賣場舊售價(p, k);   // 賣貨便不分新舊制、不顯示舊價
           const hint = old && now && old !== now ? `<br><small class="muted">舊 ${old}（${now > old ? '+' : ''}${now - old}）</small>` : '';
-          return `<input class="p-price" type="number" min="0" step="1" data-i="${i}" data-k="${k}" value="${own}" placeholder="${ph}">${hint}`;
+          return `<input class="p-price" type="number" min="0" step="1" data-i="${i}" data-k="${k}" value="${now || ''}">${hint}`;
         };
         const brandTag = p.品牌 ? `<span class="brandtag">${p.品牌}</span> ` : '';
         return `<tr>
@@ -1392,7 +1397,7 @@ const App = {
         const v = Math.max(0, Math.round(Number(inp.value) || 0));
         const f = this._priceField(inp.dataset.k);
         if (f === '售價') p.售價 = v;
-        else if (v > 0) p[f] = v; else delete p[f];          // 愛屋清空＝跟 CC 同價、賣貨便清空＝CC 9 折
+        else this._setStorePrice(p, inp.dataset.k, v);
         DB.存商品(l);
         const y = window.scrollY; redraw(); window.scrollTo(0, y);
         const back = document.querySelector(`.p-price[data-i="${inp.dataset.i}"][data-k="${inp.dataset.k}"]`);
@@ -1493,7 +1498,7 @@ const App = {
       const ok = idxs.filter(i => l[i] && 賣場售價(l[i], k) > 0);
       if (!ok.length) return;
       if (!confirm(`確定把選取的 ${ok.length} 個商品「${this._storeName(k)}」售價批次修改？\n（${pbPrev.textContent.replace(/^預覽：/, '')}）`)) return;
-      ok.forEach(i => { l[i][fld] = Math.max(0, f(賣場售價(l[i], k))); });
+      ok.forEach(i => { const nv = Math.max(0, f(賣場售價(l[i], k))); if (fld === '售價') l[i].售價 = nv; else this._setStorePrice(l[i], k, nv); });
       DB.存商品(l);
       bulkPanel.style.display = 'none'; pbVal.value = '';
       const y = window.scrollY; redraw(); window.scrollTo(0, y);
@@ -1586,9 +1591,9 @@ const App = {
         <div class="grid grid-2">
           ${g('CC 售價 NT$（填了才算毛利）', p.售價||0, '售價')}
           ${g('CC 舊售價 NT$（12/11 新制前的售價，調價建議以此算舊毛利；空白＝用目前售價）', p.舊售價||'', '舊售價')}
-          ${g('愛屋 售價 NT$（空白＝跟 CC 同價）', p.愛屋售價||'', '愛屋售價')}
+          ${g('愛屋 售價 NT$（沒改＝跟 CC 同價）', 賣場售價(p, '愛屋')||'', '愛屋售價')}
           ${g('愛屋 舊售價 NT$（空白＝跟 CC 舊售價相同）', p.愛屋舊售價||'', '愛屋舊售價')}
-          ${g('7-11 賣貨便 售價 NT$（空白＝CC 售價打 9 折）', p.賣貨便售價||'', '賣貨便售價')}
+          ${g('7-11 賣貨便 售價 NT$（沒改＝CC 售價打 9 折）', 賣場售價(p, '711賣貨便')||'', '賣貨便售價')}
         </div>
         ${g('LE Item#（選填）', p.LEItem||'', 'LEItem')}
         <div class="toolbar" style="margin-top:8px">
@@ -1616,9 +1621,13 @@ const App = {
       const obj = { 貨號:v('貨號').trim(), 品名:v('品名').trim(), 品牌,
         進貨USD:+v('進貨USD')||0, 重量lb:+v('重量lb')||0, 屬性:v('屬性'),
         售價:+v('售價')||0, 舊售價:+v('舊售價')||0, LEItem:v('LEItem').trim(), 別名:(idx>=0?(list[idx].別名||[]):[]) };
-      if (+v('愛屋售價') > 0) obj.愛屋售價 = +v('愛屋售價');
+      // 愛屋／賣貨便：原本跟 CC 連動、這次沒改 → 繼續連動（跟著新的 CC 價）；有改 → 存成自己的價格（等於預設值則仍連動）
+      [['愛屋', '愛屋售價'], ['711賣貨便', '賣貨便售價']].forEach(([k, f]) => {
+        const nv = +v(f) || 0, 原連動 = !(Number(p[f]) > 0);
+        if (原連動 && nv === 賣場售價(p, k)) return;
+        this._setStorePrice(obj, k, nv);
+      });
       if (+v('愛屋舊售價') > 0) obj.愛屋舊售價 = +v('愛屋舊售價');
-      if (+v('賣貨便售價') > 0) obj.賣貨便售價 = +v('賣貨便售價');
       if (!obj.貨號 || !obj.品名) return alert('貨號與品名必填');
       const l = DB.取商品();
       if (idx>=0) l[idx]=obj; else l.push(obj);
