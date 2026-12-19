@@ -1207,7 +1207,7 @@ const App = {
       hid.value = el.dataset.code; sIn.value = el.dataset.code + '｜' + el.dataset.name;
       res.style.display = 'none'; act = -1;
       const p = prods.find(x => x.貨號 === el.dataset.code);
-      if (p && 賣場售價(p, '711賣貨便') > 0) priceIn.value = 賣場售價(p, '711賣貨便');   // 預設帶賣貨便售價（空白＝CC 售價），可再改
+      if (p && 賣場售價(p, '711賣貨便') > 0) priceIn.value = 賣場售價(p, '711賣貨便');   // 預設帶賣貨便售價（空白＝CC 售價 9 折），可再改
     };
     const setAct = i => { const els = items(); if (!els.length) return; act = (i + els.length) % els.length;
       els.forEach((el, k) => el.classList.toggle('active', k === act)); els[act].scrollIntoView({ block: 'nearest' }); };
@@ -1258,7 +1258,7 @@ const App = {
   renderProducts() {
     return `
     <div class="page-head"><h1>商品成本表</h1>
-      <p>所有品項的主檔（CC、愛屋、7-11 賣貨便 共用一份成本）。<b>各賣場售價分開</b>，直接在表格內改售價、毛利即時更新（愛屋／賣貨便售價空白＝跟 CC 同價）。賣貨便毛利套「賣場設定」的 7-11 賣貨便手續費率與固定費，不分平日／活動日。毛利可切換「平日／活動日」計算；紅字＝毛利低於 200（含賠錢）。</p></div>
+      <p>所有品項的主檔（CC、愛屋、7-11 賣貨便 共用一份成本）。<b>各賣場售價分開</b>，直接在表格內改售價、毛利即時更新（愛屋售價空白＝跟 CC 同價；賣貨便售價空白＝CC 售價打 9 折）。賣貨便毛利套「賣場設定」的 7-11 賣貨便手續費率與固定費，不分平日／活動日。毛利可切換「平日／活動日」計算；紅字＝毛利低於 200（含賠錢）。</p></div>
     <div class="hint">目前為示範資料：僅 NAC 有真實成本與售價，其餘待補。填了售價才會算毛利。</div>
     <div class="card">
       <div class="toolbar">
@@ -1335,10 +1335,10 @@ const App = {
           const cls = m < 200 ? 'bad' : 'good'; // 毛利低於 200 反紅（含賠錢）
           return `<td class="num ${cls}"><b>${錢(m)}</b></td>`;
         };
-        // 售價格：表格內直接改（愛屋／賣貨便空白＝跟 CC 同價，以灰字提示）
+        // 售價格：表格內直接改（愛屋空白＝跟 CC 同價、賣貨便空白＝CC 打 9 折，以灰字提示）
         const priceCell = k => {
           const own = Number(p[this._priceField(k)]) || '';
-          const ph = k !== 'CC' ? (Number(p.售價) ? '同CC ' + Number(p.售價) : '') : '';
+          const ph = !Number(p.售價) ? '' : k === '711賣貨便' ? 'CC9折 ' + 賣場售價({ 售價: p.售價 }, k) : k !== 'CC' ? '同CC ' + Number(p.售價) : '';
           const now = 賣場售價(p, k), old = k === '711賣貨便' ? 0 : 賣場舊售價(p, k);   // 賣貨便不分新舊制、不顯示舊價
           const hint = old && now && old !== now ? `<br><small class="muted">舊 ${old}（${now > old ? '+' : ''}${now - old}）</small>` : '';
           return `<input class="p-price" type="number" min="0" step="1" data-i="${i}" data-k="${k}" value="${own}" placeholder="${ph}">${hint}`;
@@ -1369,7 +1369,7 @@ const App = {
         const v = Math.max(0, Math.round(Number(inp.value) || 0));
         const f = this._priceField(inp.dataset.k);
         if (f === '售價') p.售價 = v;
-        else if (v > 0) p[f] = v; else delete p[f];          // 愛屋／賣貨便清空＝回到跟 CC 同價
+        else if (v > 0) p[f] = v; else delete p[f];          // 愛屋清空＝跟 CC 同價、賣貨便清空＝CC 9 折
         DB.存商品(l);
         const y = window.scrollY; redraw(); window.scrollTo(0, y);
         const back = document.querySelector(`.p-price[data-i="${inp.dataset.i}"][data-k="${inp.dataset.k}"]`);
@@ -1493,7 +1493,7 @@ const App = {
           ${g('CC 舊售價 NT$（12/11 新制前的售價，調價建議以此算舊毛利；空白＝用目前售價）', p.舊售價||'', '舊售價')}
           ${g('愛屋 售價 NT$（空白＝跟 CC 同價）', p.愛屋售價||'', '愛屋售價')}
           ${g('愛屋 舊售價 NT$（空白＝跟 CC 舊售價相同）', p.愛屋舊售價||'', '愛屋舊售價')}
-          ${g('7-11 賣貨便 售價 NT$（空白＝跟 CC 同價）', p.賣貨便售價||'', '賣貨便售價')}
+          ${g('7-11 賣貨便 售價 NT$（空白＝CC 售價打 9 折）', p.賣貨便售價||'', '賣貨便售價')}
         </div>
         ${g('LE Item#（選填）', p.LEItem||'', 'LEItem')}
         <div class="toolbar" style="margin-top:8px">
