@@ -281,3 +281,12 @@ tr.need-map td:first-child { box-shadow: inset 3px 0 0 var(--shopee); }
 .p-table th.p-store-ay { background: #eef6ff; }
 .p-table th.p-store-711 { background: #eefaf0; }
 .p-table tr.row-flash td { background: #fff7d6; transition: background .3s; }
+/* 商品成本表：賣場切換鈕（分段按鈕）＋批次改價面板 */
+.seg { display: inline-flex; flex: 0 0 auto; }
+.seg .btn { border-radius: 0; margin: 0; }
+.seg .btn + .btn { margin-left: -1px; }
+.seg .btn:first-child { border-radius: 8px 0 0 8px; }
+.seg .btn:last-child { border-radius: 0 8px 8px 0; }
+.p-bulk select, .p-bulk input { width: auto; display: inline-block; padding: 5px 8px; border: 1px solid #ddd; border-radius: 6px; font: inherit; margin: 6px 4px 0 0; }
+.p-bulk input { width: 110px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }

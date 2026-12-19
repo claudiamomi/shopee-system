@@ -1258,18 +1258,41 @@ const App = {
   renderProducts() {
     return `
     <div class="page-head"><h1>商品成本表</h1>
-      <p>所有品項的主檔（CC、愛屋、7-11 賣貨便 共用一份成本）。<b>各賣場售價分開</b>，直接在表格內改售價、毛利即時更新（愛屋售價空白＝跟 CC 同價；賣貨便售價空白＝CC 售價打 9 折）。賣貨便毛利套「賣場設定」的 7-11 賣貨便手續費率與固定費，不分平日／活動日。毛利可切換「平日／活動日」計算；紅字＝毛利低於 200（含賠錢）。</p></div>
+      <p>所有品項的主檔（CC、愛屋、7-11 賣貨便 共用一份成本）。<b>各賣場售價分開</b>，用上方「CC／愛屋／7-11 賣貨便」切換要看哪個賣場；直接在表格內改售價、毛利即時更新，或勾選商品按「💲批次改價」一次漲跌（愛屋售價空白＝跟 CC 同價；賣貨便售價空白＝CC 售價打 9 折）。賣貨便毛利套「賣場設定」的 7-11 賣貨便手續費率與固定費，不分平日／活動日。毛利可切換「平日／活動日」計算；紅字＝毛利低於 200（含賠錢）。</p></div>
     <div class="hint">目前為示範資料：僅 NAC 有真實成本與售價，其餘待補。填了售價才會算毛利。</div>
     <div class="card">
       <div class="toolbar">
+        <div class="seg" id="p-store" role="group" aria-label="切換賣場">
+          <button class="btn" data-store="CC">CC</button><button class="btn" data-store="愛屋">愛屋</button><button class="btn" data-store="711賣貨便">7-11 賣貨便</button>
+        </div>
         <input class="search" id="p-search" placeholder="搜尋貨號或品名…">
         <select id="p-brand" class="search" style="max-width:200px;flex:0 0 auto">${this._brandFilterOptions()}</select>
         <button class="btn" id="p-mode" title="切換毛利計算：平日／活動日（促銷檔期加收）"></button>
         <button class="btn" id="p-adjust" title="新制（12/11）要維持舊制毛利，各商品售價該漲多少">💰 調價建議</button>
         <button class="btn" id="p-aycsv" title="下載愛屋改價清單（貨號、品名、愛屋舊售價、目前售價、漲價、毛利），拿去蝦皮後台改價">⬇️ 愛屋改價清單</button>
         <div class="spacer"></div>
+        <button class="btn" id="p-bulk" disabled title="勾選商品後，批次漲價／降價（%、金額或打折）">💲 批次改價</button>
         <button class="btn btn-danger" id="p-delsel" disabled>🗑 刪除選取</button>
         <button class="btn btn-primary" id="p-add">➕ 新增商品</button>
+      </div>
+      <div id="p-bulk-panel" class="hint p-bulk" style="display:none">
+        <b>💲 批次改價</b>　<span id="pb-scope"></span><br>
+        <select id="pb-type">
+          <option value="pct">漲跌 %</option>
+          <option value="amt">漲跌 金額 NT$</option>
+          <option value="off">打折（折數）</option>
+        </select>
+        <select id="pb-dir"><option value="up">漲</option><option value="down">降</option></select>
+        <input id="pb-val" type="number" step="any" min="0" placeholder="例：6">
+        <span id="pb-unit" class="muted"></span>
+        <select id="pb-round" title="算出來有小數時">
+          <option value="round">四捨五入到元</option>
+          <option value="ceil">無條件進位</option>
+          <option value="floor">無條件捨去</option>
+        </select>
+        <button class="btn btn-primary btn-sm" id="pb-apply" disabled>套用</button>
+        <button class="btn btn-sm" id="pb-cancel">取消</button>
+        <div id="pb-preview" class="muted" style="margin-top:6px"></div>
       </div>
       <div id="p-adjust-note" class="hint" style="display:none"></div>
       <div class="table-wrap"><table class="p-table">
@@ -1277,9 +1300,7 @@ const App = {
           <th style="width:32px"><input type="checkbox" id="p-all" title="全選（目前顯示的）"></th>
           <th>貨號</th><th>品名</th>
           <th class="num">進貨USD</th><th class="num">單件成本</th>
-          <th class="num p-store-cc">CC 售價</th><th class="num p-store-cc"><span class="p-col-title">CC 毛利</span><br><small class="p-mode-tag muted" style="font-weight:normal"></small></th>
-          <th class="num p-store-ay">愛屋 售價</th><th class="num p-store-ay"><span class="p-col-title">愛屋 毛利</span><br><small class="p-mode-tag muted" style="font-weight:normal"></small></th>
-          <th class="num p-store-711">賣貨便 售價</th><th class="num p-store-711"><span class="p-col-title">賣貨便 毛利</span><br><small class="p-mode-tag muted" style="font-weight:normal"></small></th><th class="sticky-act"></th>
+          <th class="num p-store-th" id="p-th-price">售價</th><th class="num p-store-th"><span class="p-col-title">毛利</span><br><small class="p-mode-tag muted" style="font-weight:normal"></small></th><th class="sticky-act"></th>
         </tr></thead>
         <tbody id="p-body"></tbody>
       </table></div>
@@ -1287,6 +1308,9 @@ const App = {
   },
   // 各賣場售價欄位名（商品物件上）：CC＝售價、愛屋＝愛屋售價、711賣貨便＝賣貨便售價
   _priceField(k) { return k === '愛屋' ? '愛屋售價' : k === '711賣貨便' ? '賣貨便售價' : '售價'; },
+  _storeName(k) { return k === '711賣貨便' ? '賣貨便' : k; },
+  // 折數換成倍率：9 → 0.9、85 → 0.85、0.9 → 0.9；不合理（≥1 倍或 ≤0）回 null
+  _parseDiscount(v) { v = Number(v); const f = v < 1 ? v : v < 10 ? v / 10 : v / 100; return f > 0 && f < 1 ? f : null; },
   // 指定售價下的毛利（新制、依商品現貨／預購；每件扣一次固定費）
   _up6m(p, 賣場, 新價) { const f = Number(賣場.固定費) || 0; return { 平日: 算單件(p, 賣場, 新價, {}).毛利 - f, 活動: 算單件(p, 賣場, 新價, { 是否活動日: true }).毛利 - f }; },
   _up6(售價) { return Math.ceil(Number(售價) * 1.06 - 1e-9); },
@@ -1315,7 +1339,8 @@ const App = {
       const rows = list.map((p,i)=>({p,i})).filter(({p}) =>
         (!kw || (p.貨號+p.品名).toLowerCase().includes(kw.toLowerCase())) &&
         (!brand || ((p.品牌||'').trim() || '（未分類）') === brand));
-      if (!rows.length) { body.innerHTML = `<tr><td colspan="12" class="empty">找不到符合的商品</td></tr>`; updateSel(); return; }
+      if (!rows.length) { body.innerHTML = `<tr><td colspan="8" class="empty">找不到符合的商品</td></tr>`; updateSel(); return; }
+      const 現賣場 = this._pStore;
       const 店 = k => 賣場[k] || (k === '711賣貨便' ? this._ordStore() : {});
       body.innerHTML = rows.map(({p,i}) => {
         const 空運費 = (Number(p.重量lb)||0)*SPEC.空運費_每磅;
@@ -1349,9 +1374,7 @@ const App = {
           <td class="nowrap"><b>${p.貨號}</b></td><td class="pname">${brandTag}${p.品名}</td>
           <td class="num">${p.進貨USD ? '$'+Number(p.進貨USD).toFixed(2) : '<span class="muted">—</span>'}</td>
           <td class="num">${錢(成本)}</td>
-          <td class="num">${priceCell('CC')}</td>${marginCell('CC')}
-          <td class="num">${priceCell('愛屋')}</td>${marginCell('愛屋')}
-          <td class="num">${priceCell('711賣貨便')}</td>${marginCell('711賣貨便')}
+          <td class="num">${priceCell(現賣場)}</td>${marginCell(現賣場)}
           <td class="sticky-act"><div class="row-actions">
             <button class="btn btn-sm" data-edit="${i}">編輯</button>
             <button class="btn btn-sm btn-danger" data-del="${i}">刪</button>
@@ -1383,7 +1406,11 @@ const App = {
     const updateSel = () => {
       const n = document.querySelectorAll('.p-chk:checked').length;
       if (delBtn) { delBtn.disabled = !n; delBtn.textContent = n ? `🗑 刪除選取（${n}）` : '🗑 刪除選取'; }
+      if (bulkBtn) { bulkBtn.disabled = !n; bulkBtn.textContent = n ? `💲 批次改價（${n}）` : '💲 批次改價'; }
+      if (!n && bulkPanel) bulkPanel.style.display = 'none';
+      if (typeof bulkPreview === 'function' && bulkPanel && bulkPanel.style.display !== 'none') bulkPreview();
     };
+    const bulkBtn = document.getElementById('p-bulk'), bulkPanel = document.getElementById('p-bulk-panel');
     const search = document.getElementById('p-search');
     const brandSel = document.getElementById('p-brand');
     const allBox = document.getElementById('p-all');
@@ -1399,11 +1426,79 @@ const App = {
       modeBtn.textContent = 活 ? `🎉 活動日（+${百分(SPEC.活動日加成)}）` : '📅 平日';
       modeBtn.className = 活 ? 'btn btn-primary' : 'btn';
       adjBtn.className = 調 ? 'btn btn-primary' : 'btn';
-      const 欄 = ['CC', '愛屋', '賣貨便'];   // 賣貨便（簡易賣場）不分平日／活動日、沒有調價建議
-      document.querySelectorAll('.p-col-title').forEach((t, i) => t.textContent = 欄[i] + (調 && i < 2 ? ' 建議售價' : ' 毛利'));
-      document.querySelectorAll('.p-mode-tag').forEach((t, i) => t.textContent = i >= 2 ? '不分活動日' : (調 ? '新制 活動日' : (活 ? '活動日' : '平日')));
+      // 賣場切換鈕：一次只顯示一個賣場的售價／毛利。賣貨便（簡易賣場）不分平日／活動日、沒有調價建議
+      const k = this._pStore, 簡 = k === '711賣貨便', 名 = this._storeName(k);
+      storeBox.querySelectorAll('[data-store]').forEach(b => b.className = 'btn' + (b.dataset.store === k ? ' btn-primary' : ''));
+      modeBtn.disabled = 簡; adjBtn.disabled = 簡;
+      document.getElementById('p-aycsv').style.display = k === '愛屋' ? '' : 'none';
+      const cls = { CC: 'p-store-cc', 愛屋: 'p-store-ay', '711賣貨便': 'p-store-711' }[k];
+      document.querySelectorAll('.p-store-th').forEach(th => th.className = 'num p-store-th ' + cls);
+      document.getElementById('p-th-price').textContent = 名 + ' 售價';
+      document.querySelectorAll('.p-col-title').forEach(t => t.textContent = 名 + (調 && !簡 ? ' 建議售價' : ' 毛利'));
+      document.querySelectorAll('.p-mode-tag').forEach(t => t.textContent = 簡 ? '無手續費・不分活動日' : (調 ? '新制 活動日' : (活 ? '活動日' : '平日')));
     };
     const setMode = m => { this._pMode = m; localStorage.setItem('p-mode', m); paintMode(); redraw(); };
+    // 賣場切換（記在 App._pStore 與 localStorage）
+    const storeBox = document.getElementById('p-store');
+    if (!this._pStore) this._pStore = localStorage.getItem('p-store') || 'CC';
+    storeBox.querySelectorAll('[data-store]').forEach(b => b.addEventListener('click', () => {
+      this._pStore = b.dataset.store; localStorage.setItem('p-store', this._pStore);
+      paintMode(); redraw(); if (bulkPanel.style.display !== 'none') bulkPreview();
+    }));
+
+    // ---- 批次改價：勾選的商品，以目前賣場的售價為基準，漲跌 %／漲跌金額／打折 ----
+    const pbType = document.getElementById('pb-type'), pbDir = document.getElementById('pb-dir'), pbVal = document.getElementById('pb-val');
+    const pbRound = document.getElementById('pb-round'), pbApply = document.getElementById('pb-apply'), pbPrev = document.getElementById('pb-preview');
+    const pickedIdx = () => [...document.querySelectorAll('.p-chk:checked')].map(c => +c.dataset.i);
+    // 回傳 新價計算函式；輸入不合法回 null
+    const bulkFn = () => {
+      const v = Number(pbVal.value), t = pbType.value, up = pbDir.value === 'up';
+      if (!(v > 0)) return null;
+      const r = Math[pbRound.value] || Math.round;
+      const fix = x => r(x - (pbRound.value === 'ceil' ? 1e-9 : pbRound.value === 'floor' ? -1e-9 : 0));
+      if (t === 'pct') return x => fix(x * (1 + (up ? v : -v) / 100));
+      if (t === 'amt') return x => fix(x + (up ? v : -v));
+      const f = this._parseDiscount(v); if (!f) return null;   // 9 → 0.9、85 → 0.85、0.9 → 0.9
+      return x => fix(x * f);
+    };
+    var bulkPreview = () => {
+      const t = pbType.value;
+      pbDir.style.display = t === 'off' ? 'none' : '';
+      pbVal.placeholder = t === 'pct' ? '例：6' : t === 'amt' ? '例：50' : '例：9（＝9 折）';
+      document.getElementById('pb-unit').textContent = t === 'pct' ? '%' : t === 'amt' ? '元' : '折';
+      const k = this._pStore, 名 = this._storeName(k), list = DB.取商品(), idxs = pickedIdx();
+      const f = bulkFn();
+      document.getElementById('pb-scope').textContent = `改「${名}」售價，已選 ${idxs.length} 項`
+        + (k === 'CC' ? '（愛屋／賣貨便沒有另填售價的商品會跟著變）' : '');
+      if (!f) { pbPrev.textContent = t === 'off' ? '請輸入折數，例：9＝9 折、85＝85 折' : '請輸入數值'; pbApply.disabled = true; return; }
+      const ch = idxs.map(i => list[i]).filter(Boolean).map(p => { const 舊 = 賣場售價(p, k); return { p, 舊, 新: 舊 ? Math.max(0, f(舊)) : 0 }; });
+      const ok = ch.filter(c => c.舊 > 0), skip = ch.length - ok.length;
+      pbPrev.innerHTML = ok.length
+        ? `預覽：${ok.slice(0, 5).map(c => `${c.p.貨號} ${c.舊}→<b>${c.新}</b>`).join('、')}${ok.length > 5 ? ` …共 ${ok.length} 項` : ''}`
+          + (skip ? `（${skip} 項沒有售價，略過）` : '')
+        : '選取的商品都沒有售價，無法改價';
+      pbApply.disabled = !ok.length;
+    };
+    bulkBtn.addEventListener('click', () => {
+      bulkPanel.style.display = bulkPanel.style.display === 'none' ? '' : 'none';
+      if (bulkPanel.style.display !== 'none') { bulkPreview(); pbVal.focus(); }
+    });
+    [pbType, pbDir, pbRound].forEach(el => el.addEventListener('change', bulkPreview));
+    pbVal.addEventListener('input', bulkPreview);
+    pbVal.addEventListener('keydown', e => { if (e.key === 'Enter' && !pbApply.disabled) pbApply.click(); });
+    document.getElementById('pb-cancel').addEventListener('click', () => { bulkPanel.style.display = 'none'; });
+    pbApply.addEventListener('click', () => {
+      const f = bulkFn(); if (!f) return;
+      const k = this._pStore, fld = this._priceField(k), l = DB.取商品(), idxs = pickedIdx();
+      const ok = idxs.filter(i => l[i] && 賣場售價(l[i], k) > 0);
+      if (!ok.length) return;
+      if (!confirm(`確定把選取的 ${ok.length} 個商品「${this._storeName(k)}」售價批次修改？\n（${pbPrev.textContent.replace(/^預覽：/, '')}）`)) return;
+      ok.forEach(i => { l[i][fld] = Math.max(0, f(賣場售價(l[i], k))); });
+      DB.存商品(l);
+      bulkPanel.style.display = 'none'; pbVal.value = '';
+      const y = window.scrollY; redraw(); window.scrollTo(0, y);
+      ok.forEach(i => { const c = document.querySelector(`.p-chk[data-i="${i}"]`); if (c) { const tr = c.closest('tr'); tr.classList.add('row-flash'); setTimeout(() => tr.classList.remove('row-flash'), 1500); } });
+    });
     modeBtn.addEventListener('click', () => setMode(this._pMode === '活動' ? '平日' : '活動'));
     adjBtn.addEventListener('click', () => setMode(this._pMode === '調價' ? '平日' : '調價'));
     document.getElementById('p-aycsv').addEventListener('click', () => {
