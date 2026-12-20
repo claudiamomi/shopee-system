@@ -93,7 +93,7 @@ const WebOrders = {
         <div style="margin:6px 0">👤 <b>${E(w.name)}</b>　📱 ${E(w.phone)}${w.line ? `　💬 ${E(w.line)}` : ''}<br>🏪 ${E(w.storeName)}門市（${E(w.storeId)}）<span class="muted">${E(w.storeAddr)}</span>${w.note ? `<br>📝 ${E(w.note)}` : ''}</div>
         <div class="table-wrap"><table><thead><tr><th>商品</th><th class="num">數量</th><th class="num">單價</th></tr></thead><tbody>${items}</tbody></table></div>
         <div style="margin:6px 0" id="wo-sum-${E(w.no)}"><b>商品 ${this._money(w.subtotal)}</b>　運費 ${w.ship ? this._money(w.ship) : '免運'}　<b>應收 ${this._money(w.total)}</b></div>
-        <div class="toolbar"><select class="wo-st" data-no="${E(w.no)}">${App.訂單狀態序.map(s => `<option value="${s}" ${s === '可出貨' ? 'selected' : ''}>${App.訂單區標[s]}</option>`).join('')}</select>
+        <div class="toolbar"><select class="wo-st" data-no="${E(w.no)}">${App.訂單狀態序.map(s => `<option value="${s}" ${s === '待到貨' ? 'selected' : ''}>${App.訂單區標[s]}</option>`).join('')}</select>
           <button class="btn btn-primary btn-sm" data-woimp="${E(w.no)}">✅ 確認匯入</button>
           <button class="btn btn-sm btn-danger" data-wodis="${E(w.no)}">🗑 捨棄</button></div></div>`;
     }).join('');
@@ -102,7 +102,7 @@ const WebOrders = {
       ${L.length > 1 ? '<button class="btn btn-primary btn-sm" id="wo-all">全部匯入（用各自選的狀態）</button>' : ''}</div>${cards}</div>`;
     document.getElementById('wo-retry').addEventListener('click', () => this.load());
     document.getElementById('wo-chkey').addEventListener('click', () => { this.key = ''; this.list = null; this.draw(); });
-    const stOf = no => (box.querySelector(`.wo-st[data-no="${no}"]`) || {}).value || '可出貨';
+    const stOf = no => (box.querySelector(`.wo-st[data-no="${no}"]`) || {}).value || '待到貨';
     box.querySelectorAll('[data-woimp]').forEach(b => b.addEventListener('click', () => this.importMany([b.dataset.woimp], stOf)));
     box.querySelectorAll('[data-wodis]').forEach(b => b.addEventListener('click', () => this.discard(b.dataset.wodis)));
     // 改價：可打算式（只允許數字與 + - * / . 括號）；改完即時更新商品合計與應收
@@ -216,7 +216,7 @@ const WebOrders = {
     }
     const rows = list.map(o => {
       const er = this._check(o), done = o.賣貨便匯出;
-      const def = !er.length && !done && o.狀態 === '可出貨';
+      const def = !er.length && !done && o.狀態 === '待到貨';
       return `<tr><td><input type="checkbox" class="mx-ck" data-id="${o.id}" ${def ? 'checked' : ''} ${er.length ? 'disabled' : ''}></td>
         <td><b>${E(o.姓名 || o.客人)}</b><br><span class="muted" style="font-size:12px">${E(o.手機 || '')}｜${E(o.門市 || '')}（${E(o.店號 || '')}）</span></td>
         <td style="font-size:13px">${E(this._text(o))}</td>
@@ -225,7 +225,7 @@ const WebOrders = {
     }).join('');
     box.innerHTML = `<div class="card" style="margin-top:16px"><div class="toolbar"><h2 style="margin:0">⬇️ 賣貨便匯入檔</h2><div class="spacer"></div>
       <button class="btn btn-primary" id="mx-dl">下載 Excel（勾選的訂單）</button><button class="btn" id="mx-close">關閉</button></div>
-      <div class="muted" style="margin:6px 0 8px">勾選要成立賣貨便訂單的客服訂單 → 下載 → 到賣貨便後台「訂單工具 → 訂單匯入」上傳。預設只勾「可出貨」且還沒匯出過的。有紅字的訂單要先補齊資料（進訂單「編輯」）才能匯出。</div>
+      <div class="muted" style="margin:6px 0 8px">勾選要成立賣貨便訂單的客服訂單 → 下載 → 到賣貨便後台「訂單工具 → 訂單匯入」上傳。預設只勾「預購待到貨」且還沒匯出過的。有紅字的訂單要先補齊資料（進訂單「編輯」）才能匯出。</div>
       <div class="table-wrap"><table><thead><tr><th></th><th>收件人</th><th>商品</th><th class="num">金額</th><th>狀況</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
     document.getElementById('mx-close').addEventListener('click', () => this.openExport());
     document.getElementById('mx-dl').addEventListener('click', () => this.download());

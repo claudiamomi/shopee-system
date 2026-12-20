@@ -1015,9 +1015,9 @@ const App = {
   /* ================= 客服訂單（LINE@ 溝通 → 7-11 賣貨便取貨付款寄出）================= */
   // 收件人資料由賣貨便管理，這裡只記：客人（LINE 暱稱）、品項、成交價、出貨進度、毛利。
   // 毛利套「711賣貨便」賣場參數（簡易：手續費率＋固定費，可在賣場設定改），再扣賣家負擔運費。
-  訂單狀態序: ['待到貨', '可出貨', '已寄出', '已完成'],
-  訂單區標: { '待到貨': '⏳ 預購待到貨', '可出貨': '📦 已到貨・可出貨', '已寄出': '🚚 已寄出・等取貨付款', '已完成': '✅ 已取貨收款' },
-  訂單狀態樣式: { '待到貨': 'wait', '可出貨': 'p711', '已寄出': 'ship', '已完成': 'done' },
+  訂單狀態序: ['待到貨', '已完成'],
+  訂單區標: { '待到貨': '⏳ 預購待到貨', '已完成': '🚚 已寄出・完成訂單' },
+  訂單狀態樣式: { '待到貨': 'wait', '已完成': 'done' },
   _esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); },
   _ordStore() { return DB.取賣場()['711賣貨便'] || { 類型: '簡易', 手續費率: 0, 固定費: 0 }; },
   _ordCollapsed() {
@@ -1045,6 +1045,7 @@ const App = {
     const collapsed = this._ordCollapsed();
     const prods = DB.取商品();
     const nameOf = h => { const p = prods.find(x => x.貨號 === h); return p ? p.品名 : h; };
+    list.forEach(o => { if (this.訂單狀態序.indexOf(o.狀態) < 0) o.狀態 = '待到貨'; });   // 舊的「可出貨／已寄出」已移除 → 一律歸待到貨（只改顯示）
     const groups = {}; this.訂單狀態序.forEach(s => groups[s] = []);
     list.forEach(o => (groups[o.狀態] || groups['待到貨']).push(o));
     Object.values(groups).forEach(g => g.sort((a, b) => (b.日期 || '').localeCompare(a.日期 || '')));
@@ -1099,8 +1100,6 @@ const App = {
       <div id="cq-box"></div>
       <div class="kpis" style="margin-top:16px">
         <div class="kpi"><div class="label">⏳ 預購待到貨</div><div class="value">${sum(groups['待到貨'], '件數')} 件</div><div class="sub">${groups['待到貨'].length} 張訂單</div></div>
-        <div class="kpi"><div class="label">📦 可出貨</div><div class="value">${groups['可出貨'].length} 張</div><div class="sub">到貨了，記得通知客人並寄出</div></div>
-        <div class="kpi"><div class="label">🚚 寄出待收款</div><div class="value">${錢(sum(groups['已寄出'], '金額'))}</div><div class="sub">${groups['已寄出'].length} 張等取貨付款</div></div>
         <div class="kpi"><div class="label">✅ 本月已收款毛利</div><div class="value good">${錢(sum(本月, '毛利'))}</div><div class="sub">營收 ${錢(sum(本月, '金額'))}・${本月.length} 張</div></div>
       </div>
       ${欠rows ? `<div class="card" style="margin-top:16px">
