@@ -130,10 +130,59 @@ const Recon = {
   _n(v) { const x = Number(String(v == null ? '' : v).replace(/[,\s]/g, '')); return Number.isFinite(x) ? x : 0; },
   _summary(sheets, label) { const r = (sheets['Summary'] || []).find(r => (r || [])[0] === label); return r ? String(r[1] || '') : ''; },
 
-  /* ---------- 訂單報表（算毛利用）：記住每筆訂單賣了哪些商品，只存訂單編號／日期／貨號／數量／品名，不存客人資料 ---------- */
-  ORDK: 'recon-orders-v1',
-  _orders() { try { return JSON.parse(localStorage.getItem(this.ORDK) || '{}'); } catch (e) { return {}; } },
-  async readOrders(file, password) {
+  /* ---------- 對帳資料庫：每筆訂單一筆（key＝訂單編號），存雲端「Recon」分頁，本機留一份快取 ----------
+   * 進帳報表給：s 賣場、d 成立日、pd 入帳日、b 商品金額、f [成交,金流,其他]、in 入帳、x 多扣、w 留意數
+   * 訂單報表給：s、d、st 訂單狀態、it [[選項貨號, 主貨號, 數量, 品名, 規格, 單價], …]
+   * 不存客人姓名、電話、地址。同一筆重傳只會更新，不會重複計算。 */
+  DBK: 'recon-db-v2',
+  _orders() { try { return JSON.parse(localStorage.getItem(this.DBK) || '{}'); } catch (e) { return {}; } },
+  _saveCache(db) { try { localStorage.setItem(this.DBK, JSON.stringify(db)); } catch (e) { console.warn('對帳快取存不下', e); } },
+  cloudMsg: '',
+  async _merge(add) {
+    const db = this._orders();
+    Object.keys(add).forEach(id => { db[id] = Object.assign(db[id] || {}, add[id]); });
+    this._saveCache(db);
+    if (typeof Cloud === 'undefined' || !Cloud.enabled()) { this.cloudMsg = '💾 只存在這台（雲端關閉）'; return false; }
+    try {
+      const r = await fetch(Cloud.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'mergeRecon', payload: add, key: Cloud.key }) });
+      const j = await r.json();
+      if (j.needKey) throw new Error('需要雲端金鑰');
+      if (!j.ok || !j.data) throw new Error(j.error || '雲端沒有回應');
+      this._saveCache(j.data); this.cloudMsg = '☁️ 已存到雲端'; return true;
+    } catch (e) {
+      this._dirty(add); this.cloudMsg = `⚠️ 雲端暫時存不進去（${e.message || e}），先存在這台，下次打開會自動補傳`; return false;
+    }
+  },
+  // 雲端沒存成功的，記下來下次補傳
+  _dirty(add) { const d = JSON.parse(localStorage.getItem('recon-dirty') || '{}'); Object.keys(add).forEach(id => d[id] = Object.assign(d[id] || {}, add[id])); localStorage.setItem('recon-dirty', JSON.stringify(d)); },
+  async load() {
+    if (typeof Cloud === 'undefined' || !Cloud.enabled()) return false;
+    try {
+      const old = localStorage.getItem('recon-orders-v1');         // 舊版（只存本機）的訂單明細 → 搬上雲端
+      if (old) { const o = JSON.parse(old); Object.keys(o).forEach(id => { o[id] = { d: o[id].d, st: o[id].st, it: o[id].it }; }); this._dirty(o); localStorage.removeItem('recon-orders-v1'); }
+      const dirty = JSON.parse(localStorage.getItem('recon-dirty') || '{}');
+      if (Object.keys(dirty).length) { localStorage.removeItem('recon-dirty'); if (await this._merge(dirty)) return true; return false; }
+      const r = await fetch(Cloud._get('&action=getRecon')); const j = await r.json();
+      if (j.needKey) throw new Error('需要雲端金鑰');
+      if (j.ok && j.data) { this._saveCache(j.data); this.cloudMsg = ''; return true; }
+    } catch (e) { this.cloudMsg = `⚠️ 讀不到雲端的對帳資料（${e.message || e}），先用這台記住的`; }
+    return false;
+  },
+  // 單筆毛利：入帳 − 商品成本 − 營業稅（成本用「現在」的成本表算，所以成本表更新後，舊月份也會跟著變）
+  _calc(rec) {
+    const 賣場 = DB.取賣場()[rec.s] || {}, 稅率 = Number(賣場.稅) || 0;
+    if (!rec.it) return null;
+    let c = 0; const miss = [];
+    const items = rec.it.map(([opt, main, q, name, spec, price]) => {
+      const p = this._prod(opt, main), u = p ? 算單件(p, 賣場, 0).成本 : null;
+      if (!p) miss.push({ 貨號: opt || main, name, q }); else c += u * q;
+      return { 貨號: p ? p.貨號 : (opt || main), 品名: p ? p.品名 : name, spec, q, 成本: u, 售: (Number(price) || 0) * q };
+    });
+    if (miss.length || rec.in == null) return { items, miss, ok: false };
+    const 稅 = Math.round((rec.b || 0) * 稅率), 毛利 = rec.in - c - 稅;
+    return { items, miss, ok: true, 成本: c, 稅, 毛利 };
+  },
+  async readOrders(file, password, store) {
     let buf = await file.arrayBuffer();
     if (typeof XlsxDecrypt !== 'undefined' && XlsxDecrypt.isEncrypted(buf)) {
       if (!password) { const e = new Error('這份訂單報表有密碼'); e.needPw = true; throw e; }
@@ -143,61 +192,72 @@ const Recon = {
     const rows = Object.values(sheets).find(r => (r || []).some(x => (x || []).includes('訂單編號') && x.includes('數量')));
     const list = this._table(rows, ['訂單編號', '數量']);
     if (!list.length) throw new Error(`${file.name} 不是蝦皮訂單報表`);
-    const db = this._orders(), seen = {};
+    const add = {};
     list.forEach(o => {
       const id = String(o['訂單編號']).trim();
-      if (!seen[id]) { seen[id] = 1; db[id] = { d: String(o['訂單成立日期'] || '').slice(0, 10), st: String(o['訂單狀態'] || '').slice(0, 6), it: [] }; }
+      if (!add[id]) add[id] = { s: store, d: String(o['訂單成立日期'] || '').slice(0, 10), st: String(o['訂單狀態'] || '').slice(0, 6), it: [] };
       const q = this._n(o['數量']) - this._n(o['退貨數量']);
-      db[id].it.push([String(o['商品選項貨號'] || '').trim(), String(o['主商品貨號'] || '').trim(), q, String(o['商品名稱'] || '').slice(0, 40), String(o['商品選項名稱'] || '').slice(0, 30), this._n(o['商品活動價格']) || this._n(o['商品原價'])]);
+      add[id].it.push([String(o['商品選項貨號'] || '').trim(), String(o['主商品貨號'] || '').trim(), q, String(o['商品名稱'] || '').slice(0, 40), String(o['商品選項名稱'] || '').slice(0, 30), this._n(o['商品活動價格']) || this._n(o['商品原價'])]);
     });
-    const ids = Object.keys(db);                                   // 最多留 6000 筆，太舊的先丟
-    if (ids.length > 6000) ids.sort((a, b) => (db[a].d || '').localeCompare(db[b].d || '')).slice(0, ids.length - 6000).forEach(k => delete db[k]);
-    localStorage.setItem(this.ORDK, JSON.stringify(db));
-    const ds = Object.keys(seen).map(k => db[k].d).filter(Boolean).sort();
-    return { n: Object.keys(seen).length, from: ds[0] || '', to: ds[ds.length - 1] || '' };
+    await this._merge(add);
+    const ds = Object.values(add).map(x => x.d).filter(Boolean).sort();
+    return { n: Object.keys(add).length, from: ds[0] || '', to: ds[ds.length - 1] || '' };
+  },
+  // 進帳報表的核對結果 → 對帳資料庫
+  _incomeRecs(r) {
+    const add = {};
+    r.rows.forEach(x => { add[x.id] = { s: r.storeKey, d: x.日期, pd: x.入帳日, b: x.原價, f: [x.實.成交, x.實.金流, x.實.其他], in: x.入帳, x: x.多扣, w: x.提醒.length }; });
+    return add;
   },
   // 蝦皮貨號 → 系統商品：選項貨號（去掉結尾 S 現貨／W 預購）→ 選項貨號原樣 → 主商品貨號
   _prod(opt, main) {
     const P = this._pmap || (this._pmap = Object.fromEntries(DB.取商品().filter(p => p.貨號).map(p => [String(p.貨號).toUpperCase(), p])));
-    const c = [opt.replace(/[SW]$/i, ''), opt, main, main.replace(/[SW]$/i, '')].map(s => String(s || '').toUpperCase()).filter(Boolean);
+    const c = [String(opt || '').replace(/[SW]$/i, ''), opt, main, String(main || '').replace(/[SW]$/i, '')].map(s => String(s || '').toUpperCase()).filter(Boolean);
     for (const k of c) if (P[k]) return P[k];
     return null;
   },
-  // 每筆真實毛利 ＝ 錢包入帳 − 商品成本 − 營業稅（稅率取賣場設定的「稅」，CC 5%）
-  profit(r) {
-    this._pmap = null;
-    const db = this._orders(), 賣場 = DB.取賣場()[r.storeKey] || {}, 稅率 = Number(賣場.稅) || 0;
-    const byItem = {}, miss = {};
-    let n = 0, 入帳 = 0, 成本 = 0, 稅 = 0, 營業額 = 0, 缺 = 0;
-    r.rows.forEach(x => {
-      x.毛利 = null; x.品項 = null;
-      const o = db[x.id]; if (!o) return;
-      let c = 0, ok = true;
-      x.品項 = o.it.map(([opt, main, q, name, spec, price]) => {
-        const p = this._prod(opt, main); const u = p ? 算單件(p, 賣場, 0).成本 : null;
-        if (!p) { ok = false; const k = opt || main || name; miss[k] = miss[k] || { 貨號: opt || main, name, n: 0 }; miss[k].n += q; }
-        else c += u * q;
-        return { 貨號: p ? p.貨號 : (opt || main), 品名: p ? p.品名 : name, spec, q, 成本: u, 售: (Number(price) || 0) * q };
-      });
-      if (!ok) { 缺++; return; }
-      const t = Math.round(x.原價 * 稅率), g = x.入帳 - c - t;
-      x.成本 = c; x.稅 = t; x.毛利 = g;
-      n++; 入帳 += x.入帳; 成本 += c; 稅 += t; 營業額 += x.原價;
-      x.品項.forEach(it => {                                      // 商品排行：訂單毛利依各品項售價占比分配
-        const k = it.貨號, e = byItem[k] || (byItem[k] = { 貨號: k, 品名: it.品名, q: 0, 毛利: 0 });
-        const 售合 = x.品項.reduce((a, y) => a + y.售, 0); e.q += it.q; e.毛利 += 售合 ? g * it.售 / 售合 : g / x.品項.length;
+  // 商品毛利排行：一張訂單多樣商品時，訂單毛利依各品項售價占比分配
+  _rank(list) {
+    const by = {};
+    list.forEach(({ c }) => {
+      const 售合 = c.items.reduce((a, y) => a + y.售, 0);
+      c.items.forEach(it => {
+        const e = by[it.貨號] || (by[it.貨號] = { 貨號: it.貨號, 品名: it.品名, q: 0, 毛利: 0 });
+        e.q += it.q; e.毛利 += 售合 ? c.毛利 * it.售 / 售合 : c.毛利 / c.items.length;
       });
     });
-    const 無單 = r.rows.filter(x => !db[x.id]).map(x => x.日期).filter(Boolean).sort();
-    return { n, 入帳, 成本, 稅, 營業額, 毛利: 入帳 - 成本 - 稅, 稅率, 缺, 無單: 無單.length, 無單從: 無單[0] || '', 無單至: 無單[無單.length - 1] || '',
-      items: Object.values(byItem).sort((a, b) => b.毛利 - a.毛利), miss: Object.values(miss), low: r.rows.filter(x => x.毛利 != null && x.毛利 < x.原價 * 0.1).sort((a, b) => a.毛利 - b.毛利) };
+    return Object.values(by).sort((a, b) => b.毛利 - a.毛利);
+  },
+  _missList(list) {
+    const m = {};
+    list.forEach(c => c.miss.forEach(x => { const k = x.貨號 || x.name; m[k] = m[k] || { 貨號: x.貨號, name: x.name, n: 0 }; m[k].n += x.q; }));
+    return Object.values(m);
+  },
+  // 對帳頁的毛利區：這次進帳報表裡的訂單
+  profit(r) {
+    this._pmap = null;
+    const db = this._orders(), 稅率 = Number((DB.取賣場()[r.storeKey] || {}).稅) || 0, done = [], misses = [];
+    let 缺 = 0;
+    r.rows.forEach(x => {
+      x.毛利 = null; x.品項 = null;
+      const o = db[x.id]; if (!o || !o.it) return;
+      const c = this._calc(Object.assign({}, o, { s: r.storeKey, b: x.原價, in: x.入帳 }));
+      x.品項 = c.items;
+      if (!c.ok) { 缺++; misses.push(c); return; }
+      x.成本 = c.成本; x.稅 = c.稅; x.毛利 = c.毛利; done.push({ x, c });
+    });
+    const S = k => done.reduce((a, d) => a + d.x[k], 0);
+    const 入帳 = S('入帳'), 成本 = S('成本'), 稅 = S('稅'), 營業額 = S('原價');
+    const 無單 = r.rows.filter(x => !db[x.id] || !db[x.id].it).map(x => x.日期).filter(Boolean).sort();
+    return { n: done.length, 入帳, 成本, 稅, 營業額, 毛利: 入帳 - 成本 - 稅, 稅率, 缺, 無單: 無單.length, 無單從: 無單[0] || '', 無單至: 無單[無單.length - 1] || '',
+      items: this._rank(done), miss: this._missList(misses), low: done.map(d => d.x).filter(x => x.毛利 < x.原價 * 0.1).sort((a, b) => a.毛利 - b.毛利) };
   },
 
   /* ---------- 畫面 ---------- */
   render() {
     const 賣場 = DB.取賣場(), opts = Object.keys(賣場).filter(k => 賣場[k].類型 !== '簡易');
     return `<div class="page-head"><h1>🧾 蝦皮對帳</h1>
-      <p>上傳蝦皮賣家中心下載的「進帳報表」Excel（檔名 Income.進帳.tw.….xlsx），系統逐筆核對成交手續費、金流費、免運方案固定費、預購服務費有沒有多扣。檔案只在這台裝置讀取，不會上傳。</p></div>
+      <p>上傳蝦皮賣家中心下載的「進帳報表」Excel（檔名 Income.進帳.tw.….xlsx），系統逐筆核對成交手續費、金流費、免運方案固定費、預購服務費有沒有多扣。Excel 檔本身不會上傳；核對結果（金額、手續費、貨號、數量，不含客人資料）會存到雲端，給「📊 月報表」用，同一筆重傳不會重複計算。</p></div>
       <div class="card"><div class="toolbar" style="flex-wrap:wrap;gap:10px">
         <label class="btn btn-primary" style="cursor:pointer">📂 選擇進帳報表<input type="file" id="rc-file" accept=".xlsx" hidden></label>
         <label>賣場 <select id="rc-store">${opts.map(k => `<option value="${k}">${this._e(賣場[k].名稱)}</option>`).join('')}</select></label>
@@ -205,11 +265,15 @@ const Recon = {
         <div class="toolbar" style="flex-wrap:wrap;gap:10px;margin-top:10px;border-top:1px dashed var(--line);padding-top:10px">
         <label class="btn" style="cursor:pointer">📂 加入訂單報表（算毛利用）<input type="file" id="rc-ord" accept=".xlsx" multiple hidden></label>
         <span id="rc-pwbox" hidden><input id="rc-pw" type="password" placeholder="蝦皮給的檔案密碼" autocomplete="off" style="max-width:180px"> <button class="btn btn-primary btn-sm" id="rc-pwgo">解鎖</button></span>
-        <span class="muted" id="rc-ostate">${(n => n ? `已記住 ${n} 筆訂單的商品明細` : '蝦皮「我的銷售 → 訂單 → 匯出」的訂單報表，有密碼也可以直接選')(Object.keys(this._orders()).length)}</span></div>
-        <div class="muted" style="font-size:12.5px;margin-top:6px">進帳報表沒有商品資料，所以要搭配訂單報表才能算毛利。訂單報表只記住訂單編號、日期、貨號、數量、品名，不記客人資料；上傳過的會一直記著，下次不用重傳。密碼只用來解這一次，不會存起來。</div></div>
+        <span class="muted" id="rc-ostate">${this._countMsg()}</span></div>
+        <div class="muted" style="font-size:12.5px;margin-top:6px">進帳報表沒有商品資料，所以要搭配訂單報表才能算毛利。訂單報表會算在上面選的賣場，只記訂單編號、日期、狀態、貨號、數量、品名、單價，不記客人資料。密碼只用來解這一次，不會存起來。</div></div>
       <div id="rc-out">${this.result ? this.resultHTML(this.result) : ''}</div>`;
   },
   _e(s) { return App._esc(String(s == null ? '' : s)); },
+  _countMsg() {
+    const v = Object.values(this._orders()), a = v.filter(x => x.in != null).length, b = v.filter(x => x.it).length;
+    return v.length ? `目前共記住：進帳 ${a} 筆、訂單商品明細 ${b} 筆` : '蝦皮「我的銷售 → 訂單 → 匯出」的訂單報表，有密碼也可以直接選';
+  },
   resultHTML(r) {
     const E = s => this._e(s), M = n => 'NT$' + Math.round(n).toLocaleString('en-US');
     const 賣場 = DB.取賣場()[r.storeKey] || {};
@@ -256,6 +320,7 @@ const Recon = {
     const st = document.getElementById('rc-state'), sel = document.getElementById('rc-store');
     if (this.result) sel.value = this.result.storeKey;
     const acc = JSON.parse(localStorage.getItem(this.ACCK) || '{}');
+    this.load().then(() => { const o = document.getElementById('rc-ostate'); if (o && !/讀取|🔐/.test(o.textContent)) o.textContent = (this.cloudMsg ? this.cloudMsg + '・' : '') + this._countMsg(); });
     const run = async file => {
       st.textContent = '讀取中…';
       try {
@@ -266,7 +331,10 @@ const Recon = {
         this._sheets = sheets;
         this.result = this.analyze(sheets, sel.value);
         if (帳號) { acc[帳號] = sel.value; localStorage.setItem(this.ACCK, JSON.stringify(acc)); }
-        st.textContent = `✅ 已讀取 ${file.name}`;
+        st.textContent = `讀取完成，存到雲端中…`;
+        document.getElementById("rc-out").innerHTML = this.resultHTML(this.result);
+        await this._merge(this._incomeRecs(this.result));
+        st.textContent = `✅ 已讀取 ${file.name}・${this.cloudMsg}`;
         document.getElementById('rc-out').innerHTML = this.resultHTML(this.result);
       } catch (e) { st.textContent = '⚠️ ' + (e.message || e); }
     };
@@ -280,7 +348,7 @@ const Recon = {
         const f = queue[0];
         os.textContent = `讀取 ${f.name}…`;
         try {
-          const r = await this.readOrders(f, pw.value);
+          const r = await this.readOrders(f, pw.value, sel.value);
           done.push(`${f.name}：${r.n} 筆（${r.from}～${r.to}）`); queue.shift();
         } catch (e) {
           if (e.needPw) { pwbox.hidden = false; pw.value = ''; pw.focus(); os.textContent = `🔐 ${f.name} 有密碼，請輸入蝦皮給的檔案密碼`; return; }
@@ -289,7 +357,7 @@ const Recon = {
         }
       }
       pwbox.hidden = true; pw.value = '';
-      os.textContent = `✅ ${done.join('；')}・目前共記住 ${Object.keys(this._orders()).length} 筆訂單`;
+      os.textContent = `✅ ${done.join("；")}・${this.cloudMsg}・${this._countMsg()}`;
       if (this.result) document.getElementById('rc-out').innerHTML = this.resultHTML(this.result);
     };
     document.getElementById('rc-ord').addEventListener('change', e => { queue = [...e.target.files]; e.target.value = ''; if (queue.length) runOrders(); });
@@ -300,6 +368,7 @@ const Recon = {
       this._picked = true;
       this.result = this.analyze(this._sheets, sel.value);
       const 帳號 = this.result.帳號; if (帳號) { acc[帳號] = sel.value; localStorage.setItem(this.ACCK, JSON.stringify(acc)); }
+      this._merge(this._incomeRecs(this.result)).then(() => { st.textContent = `✅ 已改成 ${sel.options[sel.selectedIndex].text}・${this.cloudMsg}`; });
       document.getElementById('rc-out').innerHTML = this.resultHTML(this.result);
     });
   },

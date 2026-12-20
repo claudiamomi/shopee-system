@@ -157,6 +157,7 @@ const App = {
     else if (view === 'products') el.innerHTML = this.renderProducts(), this.afterProducts();
     else if (view === 'stores') el.innerHTML = this.renderStores(), this.afterStores();
     else if (view === 'recon') el.innerHTML = Recon.render(), Recon.after();   // 🧾 蝦皮對帳（js/shopee-recon.js）
+    else if (view === 'report') el.innerHTML = Report.render(), Report.after();  // 📊 月報表（js/monthly-report.js）
     else if (view === 'data') el.innerHTML = this.renderData(), this.afterData();
     this.maybeShowSyncBanner(view); // 未同步時頁首顯示紅色警告
     window.scrollTo(0, 0);
