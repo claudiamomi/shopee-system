@@ -7,6 +7,16 @@ const App = {
   cart: [], // 訂單試算的品項
 
   async start() {
+    // 一鍵連線：網址帶 ?cloud=<Apps Script 網址> 就自動存起來並從網址列移除（新裝置只要開一次連結）
+    try {
+      const q = new URLSearchParams(location.search), u = q.get('cloud');
+      if (u && /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec/.test(u)) {
+        Cloud.url = u; q.delete('cloud');
+        const qs = q.toString();
+        history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+      }
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); // 要求瀏覽器別自動清掉設定
+    } catch (e) { /* 忽略 */ }
     DB.init();
     this.bindNav();
     const el = document.getElementById('content');
@@ -16,6 +26,20 @@ const App = {
     }
     this.go('calc');
     this.updateCloudBadge();
+    // 開機沒連上雲端 → 背景自動重試（每 15 秒），連上後自動重畫，不用再手動按「儲存並連線」
+    if (Cloud.enabled() && !Cloud.synced) {
+      const retry = setInterval(async () => {
+        if (!Cloud.enabled()) return clearInterval(retry);
+        if (Cloud.synced) return clearInterval(retry);
+        if (Cloud.status === 'syncing') return;
+        await Cloud.syncIn(1); this.updateCloudBadge();
+        if (Cloud.synced) {
+          clearInterval(retry);
+          const ae = document.activeElement;
+          if (!(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) this.go(this.view);
+        }
+      }, 15000);
+    }
     // 分頁放著很久再切回來 → 自動重抓雲端，避免拿舊資料改東西（有未上傳的改動就不抓，免得蓋掉）
     document.addEventListener('visibilitychange', async () => {
       if (document.visibilityState !== 'visible' || !Cloud.enabled()) return;
@@ -1780,6 +1804,7 @@ const App = {
         <div class="toolbar">
           <button class="btn btn-primary" id="cloud-save">儲存並連線</button>
           <button class="btn" id="cloud-test">測試連線</button>
+          <button class="btn" id="cloud-link" title="新裝置開這個連結就自動連線，不用再貼網址">📋 複製一鍵連線連結</button>
           <button class="btn btn-danger" id="cloud-off">關閉雲端</button>
           <span class="spacer"></span>
           <span class="muted" id="cloud-state"></span>
@@ -1828,6 +1853,13 @@ const App = {
       if (!u) { state.textContent = '請先填網址'; return; }
       state.textContent = '測試中…';
       state.textContent = (await Cloud.test(u)) ? '✅ 連線成功' : '⚠️ 連不上，請確認網址與部署權限';
+    });
+    document.getElementById('cloud-link').addEventListener('click', async () => {
+      const u = (Cloud.url || document.getElementById('cloud-url').value).trim();
+      if (!u) { state.textContent = '請先填網址'; return; }
+      const link = location.origin + location.pathname + '?cloud=' + encodeURIComponent(u);
+      try { await navigator.clipboard.writeText(link); state.textContent = '✅ 已複製，新裝置貼到網址列開啟一次即可（此連結含雲端金鑰，請勿公開分享）'; }
+      catch (e) { prompt('複製這個連結：', link); }
     });
     document.getElementById('cloud-off').addEventListener('click', () => {
       Cloud.url = ''; Cloud.status = 'off'; this.updateCloudBadge();

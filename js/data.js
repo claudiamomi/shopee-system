@@ -297,8 +297,15 @@ const Cloud = {
   synced: false,
   _timer: null,
 
-  get url() { return localStorage.getItem(this.URLKEY) || ''; },
-  set url(v) { v ? localStorage.setItem(this.URLKEY, v.trim()) : localStorage.removeItem(this.URLKEY); },
+  // 內建預設網址：任何裝置開網頁就自動連線，不用貼（使用者明確選擇方便優先、不設密碼）。
+  // 手動按「關閉雲端」才會停用（存 'off'）。換網址：直接改這裡或在設定頁貼新的。
+  DEFAULT_URL: 'https://script.google.com/macros/s/AKfycbyK4VNe7fYjl2FFkEh2OQ7bq1iVT4Wam-xvNH2fJMrW1RmTkpw_MwYuC_HIPA74zX7C/exec',
+  get url() {
+    const v = localStorage.getItem(this.URLKEY);
+    if (v === 'off') return '';
+    return v || this.DEFAULT_URL;
+  },
+  set url(v) { v ? localStorage.setItem(this.URLKEY, v.trim()) : localStorage.setItem(this.URLKEY, 'off'); },
   enabled() { return !!this.url; },
 
   // 開機同步：拉主資料覆蓋本機、拉待確認佇列；雲端若空且本機有真實資料才初始化上傳。
