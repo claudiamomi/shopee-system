@@ -1190,7 +1190,7 @@ const App = {
       const p = prods.find(x => x.貨號 === it.貨號) || { 品名: '（主檔找不到）' };
       const r = t.列[i];
       return `<tr><td><b>${it.貨號}</b>｜${p.品牌 ? `<span class="brandtag">${this._esc(p.品牌)}</span> ` : ''}${this._esc(p.品名)}${!(Number(p.進貨USD) > 0) ? ' <span class="pill wait">無成本</span>' : ''}</td>
-        <td class="num">${it.數量}</td><td class="num">${錢(it.單價)}</td><td class="num">${錢(r.件售價)}</td>
+        <td class="num"><input class="oi-edit" data-f="數量" data-i="${i}" type="text" inputmode="numeric" value="${it.數量}" style="width:56px;text-align:right"></td><td class="num"><input class="oi-edit" data-f="單價" data-i="${i}" type="text" inputmode="decimal" value="${it.單價}" style="width:84px;text-align:right" title="直接改成交單價，可打算式，例：1390*0.95"></td><td class="num">${錢(r.件售價)}</td>
         <td class="num">${錢(r.件成本)}</td><td class="num ${r.件毛利 >= 0 ? 'good' : 'bad'}"><b>${錢(r.件毛利)}</b></td>
         <td><button class="btn btn-sm btn-danger" data-orm="${i}">刪</button></td></tr>`;
     }).join('');
@@ -1232,6 +1232,14 @@ const App = {
     document.getElementById('o-edit').addEventListener('click', () => this.editOrder(id));
     document.querySelectorAll('[data-osetst]').forEach(b => b.addEventListener('click', () => {
       this._setOrderStatus(o, b.dataset.osetst); DB.存訂單(list); this.orderDetail(id);
+    }));
+    // 品項的數量、成交單價直接在表格內改（可打算式），改完即存；不用再「刪掉重加」
+    document.querySelectorAll('.oi-edit').forEach(inp => inp.addEventListener('change', () => {
+      const it = o.品項[+inp.dataset.i], f = inp.dataset.f; if (!it) return;
+      const raw = inp.value.replace(/[×xX]/g, '*').replace(/[,，\s]/g, '');
+      let v = NaN; if (/^[\d.+\-*/()]+$/.test(raw)) { try { v = Math.floor(Function('return (' + raw + ')')() + 1e-6); } catch (e) {} }
+      if (!(v > 0)) { alert(f + '要填大於 0 的數字（或像 1390*0.95 的算式）'); inp.value = it[f]; return; }
+      it[f] = v; DB.存訂單(list); this.orderDetail(id);
     }));
     document.querySelectorAll('[data-orm]').forEach(b => b.addEventListener('click', () => {
       o.品項.splice(+b.dataset.orm, 1); DB.存訂單(list); this.orderDetail(id);
