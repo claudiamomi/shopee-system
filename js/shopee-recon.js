@@ -80,7 +80,7 @@ const Recon = {
       svc[String(o['訂單編號']).trim()] = { 方案, 預購, 其他 };
     });
     const 賣場 = DB.取賣場()[storeKey] || {}, 活動 = new Set(DB.取活動日() || []);
-    const 新制日 = SPEC.新制生效日, R = this.R, N = this._n;
+    const 新制日 = SPEC.新制生效日, R = this.R, N = this._n, 檔期錯 = {};
     const rows = inc.map(o => {
       const id = String(o['訂單編號']).trim(), d = String(o['訂單成立日期'] || '').slice(0, 10);
       const 原價 = N(o['商品原價']), 折扣 = N(o['賣場商品促銷折扣']), 運費 = N(o['買家支付運費']), base = 原價 + 折扣;
@@ -93,9 +93,13 @@ const Recon = {
       const 問題 = [], 提醒 = [];   // 問題＝多扣（對妳不利）；提醒＝少扣或需留意
       const chk = (k, 名) => { const df = 實[k] - 應[k]; if (df > 1) 問題.push({ 名, 實: 實[k], 應: 應[k], 差: df }); else if (df < -1) 提醒.push(`${名}少扣 ${-df}（應 ${應[k]}，實扣 ${實[k]}）`); return df > 1 ? df : 0; };
       let 多扣 = 0;
+      // 活動日設定對不上：蝦皮實際收的剛好是「另一種」（有／沒有促銷檔期加成）→ 不算多扣／少扣，改提醒調整「賣場設定」的活動日
+      const 另率 = (舊 ? R.舊成交 : R.新成交) + (!檔期 ? (舊 ? R.舊活動 : R.新活動) : 0), 另應 = Math.round(base * 另率);
+      const 檔期不符 = !N(o['退款金額']) && Math.abs(實.成交 - 應.成交) > 1 && Math.abs(實.成交 - 另應) <= 1;
+      if (檔期不符) { 檔期錯[d] = 檔期 ? 'remove' : 'add'; 應.成交 = 另應; }
       if (N(o['退款金額'])) 提醒.push('有退款，手續費未核對');
       else {
-        多扣 += chk('成交', `成交手續費（${Math.round(成交率 * 100)}%${檔期 ? '，含促銷檔期' : ''}）`);
+        多扣 += chk('成交', `成交手續費（${Math.round((檔期不符 ? 另率 : 成交率) * 100)}%${(檔期 !== 檔期不符) ? '，含促銷檔期' : ''}）`);
         多扣 += chk('金流', `金流與系統處理費（${(金流率 * 100).toFixed(1)}%）`);
       }
       // 其他服務費：免運方案固定費＋預購＋其他
@@ -122,7 +126,7 @@ const Recon = {
         費用: 實.成交 + 實.金流 + 實.其他, 入帳, 檔期, 舊, 問題, 提醒, 多扣 };
     });
     const sum = k => rows.reduce((a, r) => a + (typeof k === 'function' ? k(r) : r[k]), 0);
-    return { rows, 帳號: this._summary(sheets, '賣家帳號'), 從: this._summary(sheets, '從'), 至: this._summary(sheets, '至'), storeKey,
+    return { rows, 檔期錯, 帳號: this._summary(sheets, '賣家帳號'), 從: this._summary(sheets, '從'), 至: this._summary(sheets, '至'), storeKey,
       訂單: rows.length, 營業額: sum('原價'), 費用: sum('費用'), 入帳: sum('入帳'), 多扣: sum('多扣'),
       問題單: rows.filter(r => r.問題.length).length, 提醒單: rows.filter(r => r.提醒.length).length, 預購單: rows.filter(r => r.預購 > 0).length,
       合格: rows.filter(r => !r.問題.length && !r.提醒.length).length };
@@ -301,6 +305,8 @@ const Recon = {
         <div class="kpi"><div class="label">💰 商品金額／入帳</div><div class="value">${M(r.入帳)}</div><div class="sub">商品 ${M(r.營業額)}</div></div>
         <div class="kpi"><div class="label">🧾 蝦皮費用合計</div><div class="value">${M(r.費用)}</div><div class="sub">占商品金額 ${r.營業額 ? (r.費用 / r.營業額 * 100).toFixed(1) : 0}%・預購單 ${r.預購單}/${r.訂單}</div></div>
         <div class="kpi"><div class="label">${r.多扣 ? '⚠️ 疑似多扣' : '✅ 核對結果'}</div><div class="value ${r.多扣 ? 'bad' : 'good'}">${r.多扣 ? M(r.多扣) : '沒有多扣'}</div><div class="sub">${r.合格} 筆完全吻合・${r.問題單} 筆多扣・${r.提醒單} 筆留意</div></div></div>
+      ${(ks => ks.length ? `<div class="hint" style="margin-top:16px">📅 <b>「賣場設定」的促銷活動日和蝦皮實際收費對不上：</b>${ks.map(d => r.檔期錯[d] === 'add' ? `${E(d)} 蝦皮有收促銷檔期加成，但活動日清單裡沒有這天` : `${E(d)} 在活動日清單裡，但蝦皮沒有收促銷檔期加成`).join('；')}。這幾筆已經改用蝦皮實際的費率核對，不算多扣。
+        <br><button class="btn btn-primary btn-sm" style="margin-top:8px" id="rc-fixdays">📅 照蝦皮實際收費更新活動日</button> <span class="muted" style="font-size:12.5px">（毛利試算機的活動日也會跟著更新）</span></div>` : '')(Object.keys(r.檔期錯 || {}).sort())}
       ${profitHTML}
       ${bad.length ? `<div class="card" style="margin-top:16px"><h2>⚠️ 疑似多扣（${bad.length} 筆）</h2>
         <div class="muted" style="margin:-6px 0 8px">可以拿訂單編號到蝦皮賣家中心「我的進帳」查明細，或向蝦皮客服反映。</div>
@@ -321,6 +327,16 @@ const Recon = {
     if (this.result) sel.value = this.result.storeKey;
     const acc = JSON.parse(localStorage.getItem(this.ACCK) || '{}');
     this.load().then(() => { const o = document.getElementById('rc-ostate'); if (o && !/讀取|🔐/.test(o.textContent)) o.textContent = (this.cloudMsg ? this.cloudMsg + '・' : '') + this._countMsg(); });
+    // 「照蝦皮實際收費更新活動日」：依這次報表加入／移除活動日（存回系統設定，會同步雲端）
+    document.getElementById('rc-out').addEventListener('click', e => {
+      if (e.target.id !== 'rc-fixdays' || !this.result) return;
+      const fix = this.result.檔期錯 || {}, s = new Set(DB.取活動日() || []);
+      Object.keys(fix).forEach(d => fix[d] === 'add' ? s.add(d) : s.delete(d));
+      DB.存活動日([...s].sort());
+      this.result = this.analyze(this._sheets, this.result.storeKey);
+      document.getElementById('rc-out').innerHTML = this.resultHTML(this.result);
+      st.textContent = `✅ 活動日已更新：${Object.keys(fix).sort().map(d => (fix[d] === 'add' ? '加入 ' : '移除 ') + d).join('、')}`;
+    });
     const run = async file => {
       st.textContent = '讀取中…';
       try {
