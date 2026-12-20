@@ -12,6 +12,12 @@ const App = {
       const q = new URLSearchParams(location.search), u = q.get('cloud');
       if (u && /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec/.test(u)) {
         Cloud.url = u; q.delete('cloud');
+      }
+      // 一鍵連線連結也會帶金鑰：ck＝雲端金鑰、wk＝網站訂單匯入密碼。存進這台後從網址列移除。
+      const ck = q.get('ck'), wk = q.get('wk');
+      if (ck) { Cloud.key = ck; q.delete('ck'); }
+      if (wk) { localStorage.setItem('shopee_web_key', wk.trim()); q.delete('wk'); }
+      if (u || ck || wk) {
         const qs = q.toString();
         history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
       }
@@ -56,6 +62,11 @@ const App = {
 
   // 尚未與雲端同步時，頁首顯示的醒目警告（附重試鈕）。同步成功後不出現。
   syncBannerHTML() {
+    if (Cloud.needKey) return `<div class="sync-warn" id="sync-warn">
+      🔐 <b>這台裝置還沒有雲端金鑰</b>，讀不到也存不了雲端資料。請用已連線的裝置到「💾 資料備份」按「📋 複製一鍵連線連結」，在這台開一次；或在下面貼上金鑰。
+      <input id="sync-key" placeholder="貼上雲端金鑰" autocomplete="off" style="max-width:260px">
+      <button class="btn btn-primary btn-sm" id="sync-retry">儲存並連線</button>
+    </div>`;
     return `<div class="sync-warn" id="sync-warn">
       ⚠️ <b>尚未與雲端同步</b> — 這台可能連不上雲端。<b>請先不要修改資料</b>，以免把雲端的正確資料蓋掉。
       <button class="btn btn-primary btn-sm" id="sync-retry">🔄 重試連線</button>
@@ -68,6 +79,8 @@ const App = {
     el.insertAdjacentHTML('afterbegin', this.syncBannerHTML());
     const rb = document.getElementById('sync-retry');
     if (rb) rb.addEventListener('click', async () => {
+      const ki = document.getElementById('sync-key');
+      if (ki && ki.value.trim()) Cloud.key = ki.value.trim();
       rb.textContent = '連線中…'; rb.disabled = true;
       await Cloud.syncIn(); this.updateCloudBadge();
       this.go(view); // 重新渲染：成功則橫幅消失
@@ -118,7 +131,7 @@ const App = {
     const el = document.getElementById('cloud-badge');
     if (!el) return;
     const map = { off:'💾 本機', ok:'☁️ 已同步', syncing:'⏳ 同步中', error:'⚠️ 雲端失敗' };
-    el.textContent = map[Cloud.status] || '💾 本機';
+    el.textContent = Cloud.needKey && Cloud.status === 'error' ? '🔐 缺雲端金鑰' : (map[Cloud.status] || '💾 本機');
     if (Cloud.status === 'ok') {                    // 一旦同步成功，把「未同步提示」收掉
       const t = document.getElementById('unsync-toast'); if (t) t.remove();
     }
@@ -1827,6 +1840,8 @@ const App = {
         <p class="muted" style="margin-bottom:10px">貼上你的 Google Apps Script 網址（安裝步驟見「雲端同步_安裝說明.md」）。設定後任何裝置貼同一組網址即可同步。</p>
         <div class="field"><label>雲端網址（Apps Script Web App URL）</label>
           <input id="cloud-url" value="${url}" placeholder="https://script.google.com/macros/s/.../exec"></div>
+        <div class="field"><label>🔐 雲端金鑰（只存在這台裝置；雲端資料有客人個資，沒有金鑰讀不到）</label>
+          <input id="cloud-key" type="password" value="${this._esc(Cloud.key)}" placeholder="貼上雲端金鑰" autocomplete="off"></div>
         <div class="toolbar">
           <button class="btn btn-primary" id="cloud-save">儲存並連線</button>
           <button class="btn" id="cloud-test">測試連線</button>
@@ -1868,22 +1883,26 @@ const App = {
     const state = document.getElementById('cloud-state');
     document.getElementById('cloud-save').addEventListener('click', async () => {
       Cloud.url = document.getElementById('cloud-url').value;
+      Cloud.key = document.getElementById('cloud-key').value;
       if (!Cloud.enabled()) { state.textContent = '請先填網址'; return; }
       state.textContent = '連線中…';
       await Cloud.syncIn(); this.updateCloudBadge();
-      state.textContent = Cloud.status === 'ok' ? '✅ 已連線並同步' : '⚠️ 連線失敗，請確認網址';
+      state.textContent = Cloud.status === 'ok' ? '✅ 已連線並同步' : Cloud.needKey ? '🔐 金鑰不對，請重新貼上' : '⚠️ 連線失敗，請確認網址';
       if (Cloud.status === 'ok') this.go('calc');
     });
     document.getElementById('cloud-test').addEventListener('click', async () => {
       const u = document.getElementById('cloud-url').value.trim();
       if (!u) { state.textContent = '請先填網址'; return; }
+      Cloud.key = document.getElementById('cloud-key').value;
       state.textContent = '測試中…';
       state.textContent = (await Cloud.test(u)) ? '✅ 連線成功' : '⚠️ 連不上，請確認網址與部署權限';
     });
     document.getElementById('cloud-link').addEventListener('click', async () => {
       const u = (Cloud.url || document.getElementById('cloud-url').value).trim();
       if (!u) { state.textContent = '請先填網址'; return; }
-      const link = location.origin + location.pathname + '?cloud=' + encodeURIComponent(u);
+      const wk = (localStorage.getItem('shopee_web_key') || '').trim();
+      const link = location.origin + location.pathname + '?cloud=' + encodeURIComponent(u)
+        + (Cloud.key ? '&ck=' + encodeURIComponent(Cloud.key) : '') + (wk ? '&wk=' + encodeURIComponent(wk) : '');
       try { await navigator.clipboard.writeText(link); state.textContent = '✅ 已複製，新裝置貼到網址列開啟一次即可（此連結含雲端金鑰，請勿公開分享）'; }
       catch (e) { prompt('複製這個連結：', link); }
     });

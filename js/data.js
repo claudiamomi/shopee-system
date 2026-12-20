@@ -297,7 +297,7 @@ const Cloud = {
   synced: false,
   _timer: null,
 
-  // 內建預設網址：任何裝置開網頁就自動連線，不用貼（使用者明確選擇方便優先、不設密碼）。
+  // 內建預設網址：任何裝置開網頁就自動連線。2026-12-20 起雲端加了金鑰（資料含客人個資），金鑰另存在各裝置（見 KEYKEY）。
   // 手動按「關閉雲端」才會停用（存 'off'）。換網址：直接改這裡或在設定頁貼新的。
   DEFAULT_URL: 'https://script.google.com/macros/s/AKfycbyK4VNe7fYjl2FFkEh2OQ7bq1iVT4Wam-xvNH2fJMrW1RmTkpw_MwYuC_HIPA74zX7C/exec',
   get url() {
@@ -307,6 +307,19 @@ const Cloud = {
   },
   set url(v) { v ? localStorage.setItem(this.URLKEY, v.trim()) : localStorage.setItem(this.URLKEY, 'off'); },
   enabled() { return !!this.url; },
+
+  // 🔐 雲端金鑰：雲端資料含客人姓名／手機，後端設了金鑰後，沒帶金鑰的裝置讀不到也存不了。
+  //    金鑰只存在這台瀏覽器（不寫在程式裡，因為程式碼是公開的），新裝置開一次「一鍵連線連結」就會存好。
+  KEYKEY: 'shopee_cloud_key',
+  get key() { return (localStorage.getItem(this.KEYKEY) || '').trim(); },
+  set key(v) { v ? localStorage.setItem(this.KEYKEY, String(v).trim()) : localStorage.removeItem(this.KEYKEY); },
+  needKey: false,                                   // 後端回「需要金鑰」→ 畫面提示貼金鑰
+  _get(extra) { return this.url + '?t=' + Date.now() + (extra || '') + (this.key ? '&key=' + encodeURIComponent(this.key) : ''); },
+  _checkKey(j) {
+    if (j && j.needKey) { this.needKey = true; this.status = 'error'; throw new Error('需要雲端金鑰'); }
+    if (j && j.ok) this.needKey = false;
+    return j;
+  },
 
   // 開機同步：拉主資料覆蓋本機、拉待確認佇列；雲端若空且本機有真實資料才初始化上傳。
   // ⚠️ 冷啟動（Apps Script 睡著）喚醒常需 30-60 秒，故多次重試＋較長等待（總撐約 60-90 秒），
@@ -319,9 +332,11 @@ const Cloud = {
       try {
         const ctrl = new AbortController();
         const to = setTimeout(() => ctrl.abort(), 25000);          // 單次最多等 25 秒（容忍冷啟動慢）
-        const r = await fetch(this.url + '?t=' + Date.now(), { method: 'GET', signal: ctrl.signal });
+        const r = await fetch(this._get(), { method: 'GET', signal: ctrl.signal });
         clearTimeout(to);
         const j = await r.json();
+        if (j && j.needKey) { this.needKey = true; break; }   // 金鑰不對 → 重試也沒用，直接停
+        this.needKey = false;
         if (j && j.ok) {
           if (j.data && j.data.商品) {
             DB._overwriteMain(j.data);                       // 雲端有資料 → 覆蓋本機
@@ -369,8 +384,8 @@ const Cloud = {
     this.status = 'syncing';
     if (typeof App !== 'undefined' && App.updateCloudBadge) App.updateCloudBadge();
     try {
-      const r = await fetch(this.url + '?t=' + Date.now(), { method: 'GET' });
-      const j = await r.json();
+      const r = await fetch(this._get(), { method: 'GET' });
+      const j = this._checkKey(await r.json());
       if (!(j && j.ok && j.data && j.data.商品)) throw new Error('雲端無正確回應');
       this.synced = true;                          // 確認連得上且雲端有資料 → 這台已可安全上傳
     } catch (e) {
@@ -391,8 +406,8 @@ const Cloud = {
     if (!Object.keys(pend).length) return;
     this.status = 'syncing'; if (typeof App !== 'undefined' && App.updateCloudBadge) App.updateCloudBadge();
     try {
-      const r = await fetch(this.url + '?t=' + Date.now(), { method: 'GET' });
-      const j = await r.json();
+      const r = await fetch(this._get(), { method: 'GET' });
+      const j = this._checkKey(await r.json());
       if (!(j && j.ok && j.data && j.data.商品)) throw new Error('讀雲端最新失敗');
       const d = j.data;
       if (pend.商品) d.商品 = pend.商品;
@@ -406,6 +421,7 @@ const Cloud = {
       if (pend.訂單) d.訂單 = this._mergeById(pend.訂單, d.訂單, '訂單');
       if (pend.params) { d.匯率 = pend.params.匯率; d.空運費_每磅 = pend.params.空運費_每磅; }
       await this._post('saveData', d);
+      if (this.status === 'error') throw new Error('存檔失敗');
       this._rememberBase(d); this._lastSync = Date.now();
       // 合併後雲端比本機多（別處新增的批次）→ 寫回本機並重畫，畫面才看得到
       if ((pend.採購 && d.採購.length !== pend.採購.length) || (pend.訂單 && d.訂單.length !== pend.訂單.length)) {
@@ -416,6 +432,7 @@ const Cloud = {
       // 抓不到雲端最新 → 改動放回佇列、稍後重試，絕不用本機整包硬蓋雲端
       this._pending = Object.assign({}, pend, this._pending || {});
       this.status = 'error'; if (typeof App !== 'undefined' && App.updateCloudBadge) App.updateCloudBadge();
+      if (this.needKey) { console.warn('雲端金鑰不對，改動先留在這台，補好金鑰後按重試上傳'); if (typeof App !== 'undefined' && App.toastUnsynced) App.toastUnsynced(); return; }
       console.warn('分段同步失敗，3 秒後重試', e);
       clearTimeout(this._timer); this._timer = setTimeout(() => this._flush(), 3000);
     }
@@ -444,11 +461,15 @@ const Cloud = {
     this.status = 'syncing'; if (typeof App !== 'undefined' && App.updateCloudBadge) App.updateCloudBadge();
     try {
       // text/plain 避開 CORS 預檢；Apps Script 讀 e.postData.contents 解析
-      await fetch(this.url, {
+      const r = await fetch(this.url, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action, payload }),
+        body: JSON.stringify({ action, payload, key: this.key }),
       });
+      // 讀回應：金鑰不對要知道（以前不看回應，存檔被拒也會顯示成功）。讀不到回應就照舊當成功。
+      let j = null; try { j = await r.json(); } catch (e) { /* 讀不到回應 */ }
+      if (j && j.needKey) { this.needKey = true; throw new Error('需要雲端金鑰'); }
+      if (j && j.ok === false) throw new Error(j.error || '雲端回報失敗');
       this.status = 'ok';
     } catch (e) { this.status = 'error'; console.warn('雲端上傳失敗', e); }
     if (typeof App !== 'undefined' && App.updateCloudBadge) App.updateCloudBadge();
@@ -461,14 +482,14 @@ const Cloud = {
   async listBackups() {
     if (!this.enabled()) return [];
     try {
-      const r = await fetch(this.url + '?action=listBackups&t=' + Date.now());
-      const j = await r.json();
+      const r = await fetch(this._get('&action=listBackups'));
+      const j = this._checkKey(await r.json());
       return (j && j.ok && Array.isArray(j.backups)) ? j.backups : [];
     } catch (e) { console.warn('列出備份失敗', e); return []; }
   },
   async getBackup(id) {
-    const r = await fetch(this.url + '?action=getBackup&id=' + encodeURIComponent(id) + '&t=' + Date.now());
-    const j = await r.json();
+    const r = await fetch(this._get('&action=getBackup&id=' + encodeURIComponent(id)));
+    const j = this._checkKey(await r.json());
     return (j && j.ok) ? j.data : null;
   },
   // 還原：把某份備份覆蓋本機，再推回雲端成為最新版（後端會先把「現在的版本」也備份起來，所以可反悔）。
@@ -484,7 +505,7 @@ const Cloud = {
   // 測試連線
   async test(url) {
     try {
-      const r = await fetch(url, { method: 'GET' });
+      const r = await fetch(url + '?t=' + Date.now() + (this.key ? '&key=' + encodeURIComponent(this.key) : ''), { method: 'GET' });
       const j = await r.json();
       return !!(j && j.ok);
     } catch (e) { return false; }
