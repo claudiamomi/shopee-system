@@ -329,3 +329,56 @@ const WebOrders = {
     return { local, central };
   },
 };
+
+/* ---------------- 📤 更新網站價格（商品成本表 → 賣貨便售價 → 網站） ----------------
+ * 網站售價 ＝ 系統「賣貨便售價」；網站原價 ＝ CC／愛屋較低的現價；折數由網站自動算。
+ * 比對方式：讀網站目前的商品與貨號對照（SKU、SPEC），逐項找系統商品，再送到接單系統。 */
+WebOrders.SITE = 'https://claudiamomi.github.io/LifeExtension/';
+WebOrders.SPECIAL = ['LE071', 'LE086', 'LE088', 'AG01', 'SP04'];
+WebOrders._rowsFor = function (P, sku, name) {
+  const rows = P.filter(p => p.貨號 === sku);
+  if (sku === 'NU008') return P.filter(p => /Magnesium Glycinate/.test(p.品名) && /240/.test(p.品名));
+  if (!this.SPECIAL.includes(sku)) return rows;
+  const pick = rows.find(p => { const n = p.品名;
+    if (sku === 'LE071') return /25mg/.test(name) ? /25mg/.test(n) : /100mg/.test(n);
+    if (sku === 'LE086') return /10mg/.test(name) ? /10mg/.test(n) : /20mg/.test(n);
+    if (sku === 'LE088') return /100mg/.test(name) ? /100mg/.test(n) : /300mg/.test(n);
+    if (sku === 'AG01') return /肝/.test(name) ? /Liver|肝/.test(n) : /Spleen|脾/.test(n);
+    return /90/.test(name) ? /90/.test(n) : /180/.test(n); });
+  return pick ? [pick] : [];
+};
+WebOrders.buildSitePrices = async function () {
+  const t = await (await fetch(this.SITE + '?nc=' + Date.now(), { cache: 'no-store' })).text();
+  const a = t.indexOf('const D=') + 8, e = t.indexOf('\n', a);
+  const D = JSON.parse(t.slice(a, e).replace(/;$/, ''));
+  const SKU = Function('return ' + /const SKU=(\{[^\n]*\});/.exec(t)[1])();
+  const SPEC = Function('return ' + /const SPEC=(\{[\s\S]*?\n\});/.exec(t)[1])();
+  const P = DB.取商品(); const out = {}, miss = [], noPrice = [];
+  const lines = [];
+  D.items.forEach(it => { if (it.off) return; const s = SKU[it.i];
+    if (SPEC[it.i]) SPEC[it.i].forEach(([sn], vi) => lines.push([it.i + ':' + vi, Array.isArray(s) ? s[vi] : s, sn, it.n]));
+    else lines.push([String(it.i), s, it.n, it.n]); });
+  lines.forEach(([key, sku, nm, title]) => {
+    const rows = this._rowsFor(P, sku, nm);
+    if (!rows.length) { miss.push(title.slice(0, 20)); return; }
+    const sale = Number(rows[0].賣貨便售價) || 0;
+    const refs = rows.flatMap(r => [Number(r.售價), Number(r.愛屋售價)]).filter(x => x > 0);
+    if (!sale || !refs.length) { noPrice.push(title.slice(0, 20)); return; }
+    out[key] = [Math.min(...refs), sale];
+  });
+  return { out, miss, noPrice };
+};
+WebOrders.pushPrices = async function () {
+  if (!this.key) { alert('還沒設定網站匯入密碼，請先到「🔔 網站新訂單」設定。'); return; }
+  const btn = document.getElementById('p-pushsite'); if (btn) { btn.disabled = true; btn.textContent = '更新中…'; }
+  try {
+    const { out, miss, noPrice } = await this.buildSitePrices();
+    const n = Object.keys(out).length;
+    const warn = (miss.length ? `\n找不到系統商品：${miss.length} 項（${miss.slice(0, 3).join('、')}…）` : '') + (noPrice.length ? `\n沒有賣貨便售價或蝦皮價、這次不更新：${noPrice.length} 項` : '');
+    if (!confirm(`要把 ${n} 個價格更新到網站嗎？\n網站售價＝賣貨便售價，原價＝CC／愛屋較低價，折數自動算。${warn}`)) return;
+    const r = await this._call({ action: 'setPrices', key: this.key, prices: out });
+    if (!r.ok) throw new Error(r.error || '更新失敗');
+    alert(`已更新 ${r.count} 個價格。網站約 1 分鐘內重新整理就會看到。`);
+  } catch (e) { alert('更新網站價格失敗：' + (e.message || e)); }
+  finally { if (btn) { btn.disabled = false; btn.textContent = '📤 更新網站價格'; } }
+};

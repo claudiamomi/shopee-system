@@ -1308,6 +1308,7 @@ const App = {
         <select id="p-brand" class="search" style="max-width:200px;flex:0 0 auto">${this._brandFilterOptions()}</select>
         <button class="btn" id="p-mode" title="切換毛利計算：平日／活動日（促銷檔期加收）"></button>
         <button class="btn" id="p-adjust" title="新制（12/11）要維持舊制毛利，各商品售價該漲多少">💰 調價建議</button>
+        <button class="btn btn-primary" id="p-pushsite" style="display:none" title="把「賣貨便售價」更新到網站（網站售價＝賣貨便售價、原價＝CC／愛屋較低價）">📤 更新網站價格</button>
         <button class="btn" id="p-aycsv" title="下載愛屋改價清單（貨號、品名、愛屋舊售價、目前售價、漲價、毛利），拿去蝦皮後台改價">⬇️ 愛屋改價清單</button>
         <div class="spacer"></div>
         <button class="btn" id="p-bulk" disabled title="勾選商品後，批次漲價／降價（%、金額或打折）">💲 批次改價</button>
@@ -1416,8 +1417,9 @@ const App = {
         const priceCell = k => {
           // 三個賣場一致：格子直接顯示該賣場「實際售價」
           const now = 賣場售價(p, k), old = k === '711賣貨便' ? 0 : 賣場舊售價(p, k);   // 賣貨便不分新舊制、不顯示舊價
+          const 折 = (k === '711賣貨便' && now) ? (() => { const ref = [Number(p.售價), Number(p.愛屋售價)].filter(x => x > 0); if (!ref.length) return ''; const r = now / Math.min(...ref); return `<br><small class="muted">折數 ${(Math.round(r*1000)/100).toFixed(1).replace(/\.0$/,'')} 折（蝦皮較低價 ${Math.min(...ref)}）</small>`; })() : '';
           const hint = old && now && old !== now ? `<br><small class="muted">舊 ${old}（${now > old ? '+' : ''}${now - old}）</small>` : '';
-          return `<input class="p-price" type="number" min="0" step="1" data-i="${i}" data-k="${k}" value="${now || ''}">${hint}`;
+          return `<input class="p-price" type="number" min="0" step="1" data-i="${i}" data-k="${k}" value="${now || ''}">${hint}${折}`;
         };
         const brandTag = p.品牌 ? `<span class="brandtag">${p.品牌}</span> ` : '';
         return `<tr>
@@ -1480,6 +1482,7 @@ const App = {
       storeBox.querySelectorAll('[data-store]').forEach(b => b.className = 'btn' + (b.dataset.store === k ? ' btn-primary' : ''));
       modeBtn.disabled = 簡; adjBtn.disabled = 簡;
       document.getElementById('p-aycsv').style.display = k === '愛屋' ? '' : 'none';
+      document.getElementById('p-pushsite').style.display = k === '711賣貨便' ? '' : 'none';
       const cls = { CC: 'p-store-cc', 愛屋: 'p-store-ay', '711賣貨便': 'p-store-711' }[k];
       document.querySelectorAll('.p-store-th').forEach(th => th.className = 'num p-store-th ' + cls);
       document.getElementById('p-th-price').textContent = 名 + ' 售價';
@@ -1550,6 +1553,7 @@ const App = {
     });
     modeBtn.addEventListener('click', () => setMode(this._pMode === '活動' ? '平日' : '活動'));
     adjBtn.addEventListener('click', () => setMode(this._pMode === '調價' ? '平日' : '調價'));
+    document.getElementById('p-pushsite').addEventListener('click', () => WebOrders.pushPrices());
     document.getElementById('p-aycsv').addEventListener('click', () => {
       const 愛 = DB.取賣場()['愛屋'];
       const rows = DB.取商品().filter(p => 賣場售價(p, '愛屋') > 0).map(p => { const 新 = 賣場售價(p, '愛屋'), 舊 = 賣場舊售價(p, '愛屋') || 新, m = this._up6m(p, 愛, 新);
