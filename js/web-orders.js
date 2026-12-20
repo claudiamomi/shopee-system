@@ -4,7 +4,7 @@
  * 1. 🔔 網站新訂單：向「網站接單系統」（Google Apps Script）讀取客人在網站送出的新訂單，
  *    你按「確認匯入」就轉成客服訂單（品項依貨號自動對上商品成本表），按「捨棄」就不收。
  *    讀訂單需要「匯入密碼」（在接單試算表的「設定」工作表），密碼只存在這台瀏覽器。
- * 2. ⬇️ 賣貨便匯入檔：把有姓名／手機／店號的客服訂單，產生成賣貨便「訂單匯入」規定格式的 .xlsx，
+ * 2. ⬇️ 賣貨便匯入檔：把有姓名／手機／店號的客服訂單，產生成賣貨便「訂單匯入」規定格式的 .xlsm，
  *    到賣貨便後台 訂單工具 → 訂單匯入 上傳即可成立訂單。
  */
 const WebOrders = {
@@ -227,10 +227,10 @@ const WebOrders = {
       String(this._amount(o)), String(this._fee(o)), ymd(o.日期),
       (o.網站訂單號 ? `網站訂單 ${o.網站訂單號}` : (o.備註 || '')).slice(0, 200), String(o.客人 || '').slice(0, 200), '',
     ]);
-    const blob = new Blob([this.buildXlsx(data)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const blob = new Blob([this.buildXlsx(data)], { type: 'application/vnd.ms-excel.sheet.macroEnabled.12' });
     const d = new Date(), pad = n => String(n).padStart(2, '0');
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = `賣貨便_訂單匯入_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.xlsx`;
+    a.download = `賣貨便_訂單匯入_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.xlsm`;
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     const today = `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
     sel.forEach(o => { o.賣貨便匯出 = today; });
@@ -239,41 +239,55 @@ const WebOrders = {
     this.openExport(); this.openExport();   // 關了再開，刷新「已匯出」狀態
   },
 
-  /* ---------------- 最小 .xlsx 產生器（不用外部套件；格式照賣貨便範例檔 v1.6） ---------------- */
+  /* ---------------- 賣貨便匯入檔（以官方範例檔 v1.6 為底，只換資料列） ----------------
+   * 官方範例檔（含巨集）整份嵌在 js/mx-template.js。產生時：
+   *   ‧ 原封複製範例檔裡除了「訂單匯入工作表」和「字串表」以外的所有部分（樣式、巨集、版本號、填寫說明…）
+   *   ‧ 在「訂單匯入」工作表第 7 列起填入訂單，字串接在原字串表後面
+   * 這樣產出的檔案和你照官方流程填好的 .xlsm 結構一模一樣。 */
   buildXlsx(dataRows) {
-    const strings = [], idx = new Map();
-    const si = s => { s = String(s); if (!idx.has(s)) { idx.set(s, strings.length); strings.push(s); } return idx.get(s); };
-    const col = n => String.fromCharCode(65 + n);
-    const sheet = rowsByNo => {
-      const body = Object.keys(rowsByNo).map(Number).sort((a, b) => a - b).map(r =>
-        `<row r="${r}">` + rowsByNo[r].map((v, c) => (v === '' || v == null) ? '' : `<c r="${col(c)}${r}" s="1" t="s"><v>${si(v)}</v></c>`).join('') + '</row>').join('');
-      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`;
-    };
-    const r1 = {
-      1: ['賣貨便- 訂單匯入檢核'],
-      2: ['請在本檔案填入商品資料，一次最多可以上傳 500 筆商品資料'],
-      3: ['按下 「驗證」 後，會協助您檢查資料格式。'],
-      4: ['【註：若整筆資料不要，請選取整列後按右鍵刪除】'],
-      6: ['＊取件人姓名', '＊取件人手機', '＊取件門市', '* 溫層', '＊商品', '＊訂單金額', '＊運費金額', '買家下訂日期', '商品備註', '其他資訊\n(FB/LINE/IG帳號)', 'excel驗證結果說明'],
-    };
-    dataRows.forEach((row, i) => { r1[7 + i] = row; });
-    const sheet1 = sheet(r1);
-    const sheet2 = sheet({ 1: ['版本號：', '1.6', '請勿任意更改版本號(B1欄)'] });
+    const tpl = Uint8Array.from(atob(MX_TPL_B64), c => c.charCodeAt(0));
+    const dv = new DataView(tpl.buffer), dec = new TextDecoder(), enc = new TextEncoder();
+    let e = tpl.length - 22; while (e > 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+    const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true);
+    const REPLACED = ['xl/worksheets/sheet1.xml', 'xl/sharedStrings.xml'];
+    const locals = [], centrals = []; let off = 0;
+    for (let i = 0; i < n; i++) {
+      const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+      const flags = dv.getUint16(p + 8, true), csize = dv.getUint32(p + 20, true), lh = dv.getUint32(p + 42, true);
+      const name = dec.decode(tpl.subarray(p + 46, p + 46 + nl));
+      if (!REPLACED.includes(name)) {
+        if (flags & 8) throw new Error('範例檔格式不支援（資料描述區）');
+        const ln = dv.getUint16(lh + 26, true), lx = dv.getUint16(lh + 28, true);
+        const rec = tpl.slice(lh, lh + 30 + ln + lx + csize);
+        const cen = tpl.slice(p, p + 46 + nl + xl + cl);
+        new DataView(cen.buffer).setUint32(42, off, true);
+        locals.push(rec); centrals.push(cen); off += rec.length;
+      }
+      p += 46 + nl + xl + cl;
+    }
+    // 組新的字串表與工作表
     const x = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
-    const sst = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${strings.length}" uniqueCount="${strings.length}">${strings.map(s => `<si><t xml:space="preserve">${x(s)}</t></si>`).join('')}</sst>`;
-    const files = {
-      '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>',
-      '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
-      'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="訂單匯入" sheetId="1" r:id="rId1"/><sheet name="填寫說明" sheetId="2" r:id="rId2"/></sheets></workbook>',
-      'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>',
-      // 所有儲存格都是「文字」格式（numFmtId 49 = @），手機／店號才不會掉開頭的 0
-      'xl/styles.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
-      'xl/worksheets/sheet1.xml': sheet1,
-      'xl/worksheets/sheet2.xml': sheet2,
-      'xl/sharedStrings.xml': sst,   // 要放在 sheet 之後產生，字串表才完整
-    };
-    const enc = new TextEncoder();
-    return this._zip(Object.keys(files).map(n => ({ name: n, data: enc.encode(files[n]) })));
+    const baseUnique = +/uniqueCount="(\d+)"/.exec(MX_SST)[1], baseCount = +/ count="(\d+)"/.exec(MX_SST)[1];
+    const added = [], idx = new Map(); let refs = 0;
+    const si = s => { s = String(s); if (!idx.has(s)) { idx.set(s, baseUnique + added.length); added.push(s); } refs++; return idx.get(s); };
+    const col = k => String.fromCharCode(65 + k);
+    const rowsXml = dataRows.map((row, i) => {
+      const r = 7 + i;
+      return `<row r="${r}" spans="1:11">` + row.slice(0, 10).map((v, k) => (v === '' || v == null) ? '' : `<c r="${col(k)}${r}" s="18" t="s"><v>${si(v)}</v></c>`).join('') + '</row>';
+    }).join('');
+    const sheet = MX_SHEET1.replace('</sheetData>', rowsXml + '</sheetData>').replace('<dimension ref="A1:K6"/>', `<dimension ref="A1:K${6 + dataRows.length}"/>`);
+    const sst = MX_SST.replace(/ count="\d+" uniqueCount="\d+"/, ` count="${baseCount + refs}" uniqueCount="${baseUnique + added.length}"`)
+      .replace('</sst>', added.map(s => `<si><t xml:space="preserve">${x(s)}</t></si>`).join('') + '</sst>');
+    for (const [name, text] of [['xl/worksheets/sheet1.xml', sheet], ['xl/sharedStrings.xml', sst]]) {
+      const f = this._stored(name, enc.encode(text), off);
+      locals.push(f.local); centrals.push(f.central); off += f.local.length;
+    }
+    const cdSize = centrals.reduce((a, c) => a + c.length, 0), cnt = centrals.length;
+    const end = new Uint8Array(22), ev = new DataView(end.buffer);
+    ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, cnt, true); ev.setUint16(10, cnt, true); ev.setUint32(12, cdSize, true); ev.setUint32(16, off, true);
+    const out = new Uint8Array(off + cdSize + 22); let q = 0;
+    [...locals, ...centrals, end].forEach(c => { out.set(c, q); q += c.length; });
+    return out;
   },
 
   _crcT: null,
@@ -282,24 +296,19 @@ const WebOrders = {
     let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = this._crcT[(c ^ b[i]) & 0xFF] ^ (c >>> 8);
     return (c ^ 0xFFFFFFFF) >>> 0;
   },
-  // ZIP（只儲存、不壓縮）
-  _zip(files) {
-    const enc = new TextEncoder(), now = new Date();
+  // 單一檔案（只儲存、不壓縮）的 ZIP 本地標頭＋中央目錄記錄
+  _stored(name, data, off) {
+    const nm = new TextEncoder().encode(name), crc = this._crc(data), sz = data.length, now = new Date();
     const dt = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xFFFF;
     const dd = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
-    const chunks = [], central = []; let off = 0;
-    const u16 = v => [v & 255, (v >> 8) & 255], u32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
-    files.forEach(f => {
-      const nm = enc.encode(f.name), crc = this._crc(f.data), sz = f.data.length;
-      const lh = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(dt), ...u16(dd), ...u32(crc), ...u32(sz), ...u32(sz), ...u16(nm.length), ...u16(0)]);
-      chunks.push(lh, nm, f.data);
-      central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(dt), ...u16(dd), ...u32(crc), ...u32(sz), ...u32(sz), ...u16(nm.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nm);
-      off += lh.length + nm.length + sz;
-    });
-    const cdSize = central.reduce((a, c) => a + c.length, 0);
-    const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cdSize), ...u32(off), ...u16(0)]);
-    const out = new Uint8Array(off + cdSize + end.length); let p = 0;
-    [...chunks, ...central, end].forEach(c => { out.set(c, p); p += c.length; });
-    return out;
+    const local = new Uint8Array(30 + nm.length + sz), lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6, 0x0800, true); lv.setUint16(8, 0, true);
+    lv.setUint16(10, dt, true); lv.setUint16(12, dd, true); lv.setUint32(14, crc, true); lv.setUint32(18, sz, true); lv.setUint32(22, sz, true);
+    lv.setUint16(26, nm.length, true); local.set(nm, 30); local.set(data, 30 + nm.length);
+    const central = new Uint8Array(46 + nm.length), cv = new DataView(central.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint16(8, 0x0800, true); cv.setUint16(10, 0, true);
+    cv.setUint16(12, dt, true); cv.setUint16(14, dd, true); cv.setUint32(16, crc, true); cv.setUint32(20, sz, true); cv.setUint32(24, sz, true);
+    cv.setUint16(28, nm.length, true); cv.setUint32(42, off, true); central.set(nm, 46);
+    return { local, central };
   },
 };
