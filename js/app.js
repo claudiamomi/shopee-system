@@ -1028,9 +1028,9 @@ const App = {
   /* ================= 客服訂單（LINE@ 溝通 → 7-11 賣貨便取貨付款寄出）================= */
   // 收件人資料由賣貨便管理，這裡只記：客人（LINE 暱稱）、品項、成交價、出貨進度、毛利。
   // 毛利套「711賣貨便」賣場參數（簡易：手續費率＋固定費，可在賣場設定改），再扣賣家負擔運費。
-  訂單狀態序: ['待到貨', '已完成'],
-  訂單區標: { '待到貨': '⏳ 預購待到貨', '已完成': '🚚 已寄出・完成訂單' },
-  訂單狀態樣式: { '待到貨': 'wait', '已完成': 'done' },
+  訂單狀態序: ['未匯入', '待到貨', '已完成'],
+  訂單區標: { '未匯入': '📤 尚未匯入賣貨便', '待到貨': '⏳ 預購待到貨', '已完成': '🚚 已寄出・完成訂單' },
+  訂單狀態樣式: { '未匯入': 'p711', '待到貨': 'wait', '已完成': 'done' },
   _esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); },
   _ordStore() { return DB.取賣場()['711賣貨便'] || { 類型: '簡易', 手續費率: 0, 固定費: 0 }; },
   _ordCollapsed() {
@@ -1112,6 +1112,7 @@ const App = {
       <div id="mx-box"></div>
       <div id="cq-box"></div>
       <div class="kpis" style="margin-top:16px">
+        <div class="kpi"><div class="label">📤 尚未匯入賣貨便</div><div class="value">${groups['未匯入'].length} 張</div><div class="sub">到「⬇️ 賣貨便匯入檔」下載後自動移到待到貨</div></div>
         <div class="kpi"><div class="label">⏳ 預購待到貨</div><div class="value">${sum(groups['待到貨'], '件數')} 件</div><div class="sub">${groups['待到貨'].length} 張訂單</div></div>
         <div class="kpi"><div class="label">✅ 本月已收款毛利</div><div class="value good">${錢(sum(本月, '毛利'))}</div><div class="sub">營收 ${錢(sum(本月, '金額'))}・${本月.length} 張</div></div>
       </div>
@@ -1157,7 +1158,7 @@ const App = {
   editOrder(id) {
     const list = DB.取訂單();
     const o = id ? list.find(x => x.id === id)
-      : { id: 'o' + Date.now(), 客人: '', 日期: new Date().toISOString().slice(0, 10), 狀態: '待到貨', 運費: 0, 備註: '', 品項: [] };
+      : { id: 'o' + Date.now(), 客人: '', 日期: new Date().toISOString().slice(0, 10), 狀態: '未匯入', 運費: 0, 備註: '', 品項: [] };
     const 客人們 = [...new Set(list.map(x => x.客人).filter(Boolean))];
     document.getElementById('content').innerHTML = `
       <div class="page-head"><h1>${id ? '編輯訂單' : '新增711賣貨便訂單'}</h1></div>
