@@ -1096,6 +1096,7 @@ const App = {
       <div class="page-head"><h1>客服訂單</h1></div>
       <div id="web-box"></div>
       <div id="mx-box"></div>
+      <div id="cq-box"></div>
       <div class="kpis" style="margin-top:16px">
         <div class="kpi"><div class="label">⏳ 預購待到貨</div><div class="value">${sum(groups['待到貨'], '件數')} 件</div><div class="sub">${groups['待到貨'].length} 張訂單</div></div>
         <div class="kpi"><div class="label">📦 可出貨</div><div class="value">${groups['可出貨'].length} 張</div><div class="sub">到貨了，記得通知客人並寄出</div></div>
@@ -1117,6 +1118,7 @@ const App = {
   },
 
   afterOrders() {
+    if (typeof CustHist !== 'undefined') CustHist.mount();     // 🔎 客人查詢（js/cust-history.js）
     if (typeof WebOrders !== 'undefined') WebOrders.mount();   // 🔔 網站新訂單 ＋ ⬇️ 賣貨便匯入檔（js/web-orders.js）
     document.getElementById('o-add').addEventListener('click', () => this.editOrder(null));
     document.querySelectorAll('[data-oopen]').forEach(b => b.addEventListener('click', () => this.orderDetail(b.dataset.oopen)));
@@ -1202,6 +1204,7 @@ const App = {
         <div class="kpi"><div class="label">手續費＋運費</div><div class="value">${錢(t.手續費 + t.運費)}</div><div class="sub">賣貨便 ${錢(t.手續費)}・運費 ${錢(t.運費)}</div></div>
         <div class="kpi"><div class="label">訂單毛利</div><div class="value ${t.毛利 >= 0 ? 'good' : 'bad'}">${錢(t.毛利)}</div></div>
       </div>
+      <div id="ch-box"></div>
       <div class="card" style="margin-top:16px">
         <h2>➕ 加入品項</h2>
         <div class="grid grid-3">
@@ -1224,6 +1227,7 @@ const App = {
         ${this.訂單狀態序.map(x => `<button class="btn btn-sm ${o.狀態 === x ? 'btn-primary' : ''}" data-osetst="${x}">${this.訂單區標[x]}</button>`).join('')}
       </div>`;
 
+    if (typeof CustHist !== 'undefined') CustHist.mountDetail(o);   // 這位客人的其他訂單／上次成交價
     document.getElementById('o-back').addEventListener('click', () => this.go('orders'));
     document.getElementById('o-edit').addEventListener('click', () => this.editOrder(id));
     document.querySelectorAll('[data-osetst]').forEach(b => b.addEventListener('click', () => {
