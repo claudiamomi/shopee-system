@@ -11,7 +11,7 @@ const Report = {
     const db = Recon._orders(), months = {};
     Object.keys(db).forEach(id => {
       const r = db[id];
-      if (!r.d || (store !== 'all' && r.s !== store)) return;
+      if (!r.d || (store !== 'all' && r.s && r.s !== store)) return;
       if (/不成立|取消/.test(r.st || '') && r.in == null) return;       // 不成立的訂單不算
       const m = r.d.slice(0, 7);
       const M = months[m] || (months[m] = { m, 訂單: 0, 已撥: 0, 未撥: 0, 未撥額: 0, 營業額: 0, 費用: 0, 入帳: 0, 多扣: 0, 算到: 0, 算到營業額: 0, 算到入帳: 0, 成本: 0, 稅: 0, 缺單: 0, 缺成本: 0, done: [], miss: [] });
@@ -68,14 +68,14 @@ const Report = {
         <div class="kpi"><div class="label">📦 訂單</div><div class="value">${A.訂單} 筆</div><div class="sub">已撥款 ${A.已撥}・待撥款 ${A.未撥}</div></div>
         <div class="kpi"><div class="label">💰 營業額（已撥款）</div><div class="value">${M(A.營業額)}</div><div class="sub">${A.未撥 ? `<span class="muted">還有 ${A.未撥} 筆待撥款，先不和上月比</span>` : diff(A.營業額, B && B.營業額, M)}</div></div>
         <div class="kpi"><div class="label">🧾 蝦皮費用</div><div class="value">${M(A.費用)}</div><div class="sub">占營業額 ${P(A.營業額 ? A.費用 / A.營業額 : null)}${A.多扣 ? `・<span class="bad">疑似多扣 ${M(A.多扣)}</span>` : '・沒有多扣'}</div></div>
-        <div class="kpi"><div class="label">💹 毛利（${A.算到} 筆）</div><div class="value ${A.毛利 >= 0 ? 'good' : 'bad'}">${M(A.毛利)}</div><div class="sub">毛利率 ${P(A.毛利率)} ${A.算到 && B && B.算到 ? diff(A.毛利率, B.毛利率, null, true) : ""}</div></div>
+        <div class="kpi"><div class="label">💹 毛利（${A.算到} 筆）</div>${A.算到 ? `<div class="value ${A.毛利 >= 0 ? "good" : "bad"}">${M(A.毛利)}</div><div class="sub">毛利率 ${P(A.毛利率)} ${B && B.算到 ? diff(A.毛利率, B.毛利率, null, true) : ""}</div>` : `<div class="value bad" style="font-size:20px">還算不出來</div><div class="sub">${A.已撥 ? (A.缺單 ? `缺 ${A.m} 的<b>訂單報表</b>` : "商品對不到成本表") : `缺 ${A.m} 撥款的<b>進帳報表</b>`}</div>`}</div>
       </div>
       ${notes.length ? `<div class="hint" style="margin-top:16px">${notes.join('<br>')}</div>` : ''}
       <div class="card" style="margin-top:16px"><h2>每月比較</h2>
         <div class="table-wrap"><table><thead><tr><th>月份</th><th class="num">訂單</th><th class="num">營業額</th><th class="num">蝦皮費用</th><th class="num">商品成本＋稅</th><th class="num">毛利</th><th class="num">毛利率</th><th>資料</th></tr></thead><tbody>
         ${list.map(x => `<tr ${x.m === A.m ? 'style="background:var(--shopee-light)"' : ''}><td><a href="#" data-rpm="${x.m}">${x.m}</a></td><td class="num">${x.訂單}</td><td class="num">${M(x.營業額)}</td>
           <td class="num">${M(x.費用)}<br><span class="muted" style="font-size:12px">${P(x.營業額 ? x.費用 / x.營業額 : null)}</span></td><td class="num">${x.算到 ? M(x.成本 + x.稅) : "-"}</td>
-          <td class="num ${x.毛利 < 0 ? 'bad' : ''}">${x.算到 ? M(x.毛利) : '-'}</td><td class="num">${P(x.毛利率)}</td>
+          <td class="num ${x.毛利 < 0 ? 'bad' : ''}">${x.算到 ? M(x.毛利) : (x.已撥 ? (x.缺單 ? '缺訂單報表' : '缺成本') : '缺進帳報表')}</td><td class="num">${P(x.毛利率)}</td>
           <td style="font-size:12.5px">${x.算到 === x.訂單 ? '<span class="good">✓ 完整</span>' : `<span class="muted">毛利算到 ${x.算到}/${x.訂單}${x.未撥 ? `・待撥 ${x.未撥}` : ''}${x.缺單 ? `・缺訂單報表 ${x.缺單}` : ''}${x.缺成本 ? `・缺成本 ${x.缺成本}` : ''}</span>`}${x.多扣 ? `<br><span class="bad">多扣 ${M(x.多扣)}</span>` : ''}</td></tr>`).join('')}
         </tbody></table></div>
         <div class="muted" style="font-size:12.5px">毛利 ＝ 錢包實際入帳 − 商品成本 − 營業稅，只算「已撥款又有訂單報表、商品都對得到成本」的訂單；毛利率 ＝ 毛利 ÷ 這些訂單的商品金額。</div></div>
