@@ -1094,7 +1094,7 @@ const App = {
     }).join('');
 
     return `
-      <div class="page-head"><h1>客服訂單</h1></div>
+      <div class="page-head"><h1>711賣貨便訂單</h1></div>
       <div id="web-box"></div>
       <div id="mx-box"></div>
       <div id="cq-box"></div>
@@ -1147,7 +1147,7 @@ const App = {
       : { id: 'o' + Date.now(), 客人: '', 日期: new Date().toISOString().slice(0, 10), 狀態: '待到貨', 運費: 0, 備註: '', 品項: [] };
     const 客人們 = [...new Set(list.map(x => x.客人).filter(Boolean))];
     document.getElementById('content').innerHTML = `
-      <div class="page-head"><h1>${id ? '編輯訂單' : '新增客服訂單'}</h1></div>
+      <div class="page-head"><h1>${id ? '編輯訂單' : '新增711賣貨便訂單'}</h1></div>
       <div class="card" style="max-width:560px">
         <div class="field"><label>客人（LINE 暱稱）</label><input id="no-客人" list="no-custlist" value="${this._esc(o.客人)}" placeholder="例：張鬍鬚/阿水" autocomplete="off">
           <datalist id="no-custlist">${客人們.map(c => `<option value="${this._esc(c)}">`).join('')}</datalist></div>

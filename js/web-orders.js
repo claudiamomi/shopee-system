@@ -164,13 +164,13 @@ const WebOrders = {
       });
       if (added) DB.存訂單(orders);
       const r = await this._call({ action: 'markOrders', key: this.key, nos, status: '已匯入' });
-      if (!r.ok) alert('訂單已存進客服訂單，但通知網站「已匯入」失敗：' + (r.error || '') + '\n下次檢查時這幾張還會出現，直接再按匯入即可（不會重複建立）。');
+      if (!r.ok) alert('訂單已存進711賣貨便訂單，但通知網站「已匯入」失敗：' + (r.error || '') + '\n下次檢查時這幾張還會出現，直接再按匯入即可（不會重複建立）。');
     } catch (e) { alert('匯入時發生錯誤：' + e.message); }
     this.busy = false; this.list = null; App.go('orders');
   },
 
   async discard(no) {
-    if (!confirm(`確定捨棄網站訂單 ${no}？（不會進客服訂單）`)) return;
+    if (!confirm(`確定捨棄網站訂單 ${no}？（不會進711賣貨便訂單）`)) return;
     try {
       const r = await this._call({ action: 'markOrders', key: this.key, nos: [no], status: '已捨棄' });
       if (!r.ok) return alert('捨棄失敗：' + (r.error || ''));
@@ -211,7 +211,7 @@ const WebOrders = {
     const list = DB.取訂單().filter(o => o.手機 || o.店號 || o.姓名)
       .sort((a, b) => (b.日期 || '').localeCompare(a.日期 || ''));
     if (!list.length) {
-      box.innerHTML = `<div class="card" style="margin-top:16px"><h2>⬇️ 賣貨便匯入檔</h2><div class="muted">目前沒有帶姓名／手機／店號的客服訂單。網站訂單匯入後就會出現在這裡；LINE 訂單可在「新增訂單」填收件資料。</div></div>`;
+      box.innerHTML = `<div class="card" style="margin-top:16px"><h2>⬇️ 賣貨便匯入檔</h2><div class="muted">目前沒有帶姓名／手機／店號的711賣貨便訂單。網站訂單匯入後就會出現在這裡；LINE 訂單可在「新增訂單」填收件資料。</div></div>`;
       return;
     }
     const rows = list.map(o => {
@@ -225,7 +225,7 @@ const WebOrders = {
     }).join('');
     box.innerHTML = `<div class="card" style="margin-top:16px"><div class="toolbar"><h2 style="margin:0">⬇️ 賣貨便匯入檔</h2><div class="spacer"></div>
       <button class="btn btn-primary" id="mx-dl">下載 Excel（勾選的訂單）</button><button class="btn" id="mx-close">關閉</button></div>
-      <div class="muted" style="margin:6px 0 8px">勾選要成立賣貨便訂單的客服訂單 → 下載 → 到賣貨便後台「訂單工具 → 訂單匯入」上傳。預設只勾「預購待到貨」且還沒匯出過的。有紅字的訂單要先補齊資料（進訂單「編輯」）才能匯出。</div>
+      <div class="muted" style="margin:6px 0 8px">勾選要成立賣貨便訂單的711賣貨便訂單 → 下載 → 到賣貨便後台「訂單工具 → 訂單匯入」上傳。預設只勾「預購待到貨」且還沒匯出過的。有紅字的訂單要先補齊資料（進訂單「編輯」）才能匯出。</div>
       <div class="table-wrap"><table><thead><tr><th></th><th>收件人</th><th>商品</th><th class="num">金額</th><th>狀況</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
     document.getElementById('mx-close').addEventListener('click', () => this.openExport());
     document.getElementById('mx-dl').addEventListener('click', () => this.download());
