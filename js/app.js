@@ -1073,10 +1073,10 @@ const App = {
 
     const rowOf = o => {
       const t = tot[o.id], s = o.狀態 || '待到貨';
-      const 品 = (o.品項 || []).map(it => `${this._esc(nameOf(it.貨號))} ×${it.數量}`).join('<br>') || '<span class="muted">（尚無品項）</span>';
+      const 品 = (o.品項 || []).map(it => `${this._esc(nameOf(it.貨號) || it.品名 || '')}${it.規格 ? ' <span class="muted">' + this._esc(it.規格) + '</span>' : ''} ×${it.數量}`).join('<br>') || '<span class="muted">（尚無品項）</span>';
       const sel = `<select class="o-status" data-id="${o.id}">${this.訂單狀態序.map(x => `<option value="${x}" ${x === s ? 'selected' : ''}>${this.訂單區標[x]}</option>`).join('')}</select>`;
       return `<tr data-osecrow="${s}"${collapsed[s] ? ' hidden' : ''}>
-        <td><b>${this._esc(o.客人)}</b><br><span class="muted" style="font-size:11.5px">📅 ${o.日期 || ''}</span>${o.備註 ? `<br><span class="muted" style="font-size:11.5px">📝 ${this._esc(o.備註)}</span>` : ''}</td>
+        <td><b>${this._esc(o.客人)}</b><br><span class="muted" style="font-size:11.5px">📅 ${o.日期 || ''}${o.網站訂單號 ? ' ・ 🌐 ' + this._esc(o.網站訂單號) : ''}${o.賣貨便匯出 ? ' ・ ✅已匯出賣貨便' : ''}</span>${o.店號 ? `<br><span class="muted" style="font-size:11.5px">🏪 ${this._esc(o.門市 || '')}（${this._esc(o.店號)}）</span>` : ''}${o.備註 ? `<br><span class="muted" style="font-size:11.5px">📝 ${this._esc(o.備註)}</span>` : ''}</td>
         <td style="font-size:13px">${品}</td>
         <td class="num">${錢(t.金額)}</td>
         <td class="num ${t.毛利 >= 0 ? 'good' : 'bad'}">${錢(t.毛利)}</td>
@@ -1094,7 +1094,9 @@ const App = {
 
     return `
       <div class="page-head"><h1>客服訂單</h1></div>
-      <div class="kpis">
+      <div id="web-box"></div>
+      <div id="mx-box"></div>
+      <div class="kpis" style="margin-top:16px">
         <div class="kpi"><div class="label">⏳ 預購待到貨</div><div class="value">${sum(groups['待到貨'], '件數')} 件</div><div class="sub">${groups['待到貨'].length} 張訂單</div></div>
         <div class="kpi"><div class="label">📦 可出貨</div><div class="value">${groups['可出貨'].length} 張</div><div class="sub">到貨了，記得通知客人並寄出</div></div>
         <div class="kpi"><div class="label">🚚 寄出待收款</div><div class="value">${錢(sum(groups['已寄出'], '金額'))}</div><div class="sub">${groups['已寄出'].length} 張等取貨付款</div></div>
@@ -1107,7 +1109,7 @@ const App = {
           <thead><tr><th>商品／等貨客人</th><th class="num">客人預訂</th><th class="num">採購中已訂</th><th class="num">狀況</th></tr></thead>
           <tbody>${欠rows}</tbody></table></div></div>` : ''}
       <div class="card" style="margin-top:16px">
-        <div class="toolbar"><div class="spacer"></div><button class="btn btn-primary" id="o-add">➕ 新增訂單</button></div>
+        <div class="toolbar"><div class="spacer"></div><button class="btn" id="o-mx" title="把訂單做成賣貨便「訂單匯入」的 Excel，上傳後一次成立多張賣貨便訂單">⬇️ 賣貨便匯入檔</button><button class="btn btn-primary" id="o-add">➕ 新增訂單</button></div>
         <div class="table-wrap"><table>
           <thead><tr><th>客人</th><th>品項</th><th class="num">金額</th><th class="num">毛利</th><th></th></tr></thead>
           <tbody>${rows}</tbody></table></div>
@@ -1115,6 +1117,7 @@ const App = {
   },
 
   afterOrders() {
+    if (typeof WebOrders !== 'undefined') WebOrders.mount();   // 🔔 網站新訂單 ＋ ⬇️ 賣貨便匯入檔（js/web-orders.js）
     document.getElementById('o-add').addEventListener('click', () => this.editOrder(null));
     document.querySelectorAll('[data-oopen]').forEach(b => b.addEventListener('click', () => this.orderDetail(b.dataset.oopen)));
     document.querySelectorAll('[data-odel]').forEach(b => b.addEventListener('click', () => {
@@ -1151,6 +1154,12 @@ const App = {
         <div class="field"><label>狀態</label><select id="no-狀態">${this.訂單狀態序.map(x => `<option value="${x}" ${x === o.狀態 ? 'selected' : ''}>${this.訂單區標[x]}</option>`).join('')}</select></div>
         <div class="field"><label>賣家負擔運費（沒有填 0）</label><input id="no-運費" type="number" min="0" value="${Number(o.運費) || 0}"></div>
         <div class="field"><label>備註（選填）</label><input id="no-備註" value="${this._esc(o.備註)}" placeholder="例：出貨後請通知"></div>
+        <h3 style="margin:14px 0 4px;font-size:15px">📦 收件資料（要用「賣貨便匯入檔」才需要填）</h3>
+        <div class="field"><label>收件人姓名（取貨時對證件，不能有數字或符號）</label><input id="no-姓名" value="${this._esc(o.姓名 || '')}"></div>
+        <div class="field"><label>手機（09 開頭 10 碼）</label><input id="no-手機" inputmode="tel" value="${this._esc(o.手機 || '')}"></div>
+        <div class="grid grid-2"><div class="field"><label>7-11 門市店名</label><input id="no-門市" value="${this._esc(o.門市 || '')}"></div>
+          <div class="field"><label>店號（6 碼）</label><input id="no-店號" inputmode="numeric" maxlength="6" value="${this._esc(o.店號 || '')}"></div></div>
+        ${o.網站訂單號 ? `<div class="muted" style="font-size:12.5px">🌐 網站訂單 ${this._esc(o.網站訂單號)}</div>` : ''}
         <div class="toolbar" style="margin-top:8px">
           <button class="btn btn-primary" id="no-save">${id ? '儲存' : '下一步：加品項 →'}</button>
           <button class="btn" id="no-cancel">取消</button></div>
@@ -1158,7 +1167,8 @@ const App = {
     document.getElementById('no-cancel').addEventListener('click', () => id ? this.orderDetail(id) : this.go('orders'));
     document.getElementById('no-save').addEventListener('click', () => {
       const v = k => document.getElementById('no-' + k).value;
-      const obj = { ...o, 客人: v('客人').trim(), 日期: v('日期'), 運費: Number(v('運費')) || 0, 備註: v('備註').trim() };
+      const obj = { ...o, 客人: v('客人').trim(), 日期: v('日期'), 運費: Number(v('運費')) || 0, 備註: v('備註').trim(),
+        姓名: v('姓名').trim(), 手機: v('手機').replace(/[\s-]/g, ''), 門市: v('門市').trim().replace(/門市$/, ''), 店號: v('店號').replace(/\s/g, '') };
       if (!obj.客人) return alert('請填客人（LINE 暱稱）');
       this._setOrderStatus(obj, v('狀態'));
       if (id) list[list.findIndex(x => x.id === id)] = obj; else list.push(obj);
@@ -1184,7 +1194,8 @@ const App = {
     }).join('');
     document.getElementById('content').innerHTML = `
       <div class="page-head"><h1>💬 ${this._esc(o.客人)}</h1>
-        <p>📅 ${o.日期 || ''}　${o.備註 ? '📝 ' + this._esc(o.備註) + '　' : ''}<button class="btn btn-sm" id="o-edit">✏️ 編輯客人／日期／運費</button></p></div>
+        <p>📅 ${o.日期 || ''}　${o.備註 ? '📝 ' + this._esc(o.備註) + '　' : ''}<button class="btn btn-sm" id="o-edit">✏️ 編輯客人／日期／運費／收件資料</button></p>
+        ${(o.姓名 || o.手機 || o.店號) ? `<p>👤 ${this._esc(o.姓名 || '')}　📱 ${this._esc(o.手機 || '')}　🏪 ${this._esc(o.門市 || '')}（${this._esc(o.店號 || '')}）${o.網站訂單號 ? '　🌐 ' + this._esc(o.網站訂單號) : ''}${o.賣貨便匯出 ? '　✅ 已匯出賣貨便 ' + this._esc(o.賣貨便匯出) : ''}</p>` : ''}</div>
       <div class="kpis">
         <div class="kpi"><div class="label">取貨付款金額</div><div class="value">${錢(t.金額)}</div><div class="sub">${t.件數} 件</div></div>
         <div class="kpi"><div class="label">成本</div><div class="value">${錢(t.成本)}</div><div class="sub">進貨＋空運</div></div>
