@@ -86,10 +86,12 @@ const WebOrders = {
       const items = (w.items || []).map((it, ii) => {
         const p = prods.find(x => x.貨號 === it.sku);
         return `<tr><td>${it.sku ? `<b>${E(it.sku)}</b>` : '<span class="bad">無貨號</span>'}｜${p ? E(p.品名) : `<span class="bad">⚠️ 成本表找不到</span> ${E(it.name)}`}${it.spec ? `<br><span class="pill wait">規格</span> ${E(it.spec)}` : ''}</td>
-          <td class="num">${Number(it.qty) || 0}</td><td class="num"><input class="wo-price" data-no="${E(w.no)}" data-i="${ii}" type="text" inputmode="decimal" value="${it.price > 0 ? Number(it.price) : ''}" placeholder="待確認" style="width:90px;text-align:right" title="有談折扣直接改這裡，可打算式，例：1390*0.95">${it.orig != null && Number(it.orig) !== Number(it.price) ? `<div class="muted" style="font-size:11.5px">原價 ${this._money(it.orig)}</div>` : ''}</td></tr>`;
+          <td class="num">${Number(it.qty) || 0}</td><td class="num"><input class="wo-price" data-no="${E(w.no)}" data-i="${ii}" type="text" inputmode="decimal" value="${it.price > 0 ? Number(it.price) : ''}" placeholder="待確認" style="width:90px;text-align:right" title="有談折扣直接改這裡，可打算式，例：1390*0.95">${it.expect ? `<div class="bad" style="font-size:12px">⚠️ 網站價 ${this._money(it.expect)} <button class="btn btn-sm" data-woexp="${E(w.no)}" data-i="${ii}" style="padding:0 6px">套用</button></div>` : ''}${it.skuBad ? `<div class="bad" style="font-size:12px">⚠️ 網站貨號應為 ${E(it.skuBad)}</div>` : ''}${it.orig != null && Number(it.orig) !== Number(it.price) ? `<div class="muted" style="font-size:11.5px">原價 ${this._money(it.orig)}</div>` : ''}</td></tr>`;
       }).join('');
-      return `<div class="card" style="margin:10px 0;border:1.5px solid var(--line,#dbe4f0)">
+      const warn = this._priceWarn(w);
+      return `<div class="card" style="margin:10px 0;border:1.5px solid ${warn.length ? '#d93025' : 'var(--line,#dbe4f0)'}">
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:baseline"><b style="font-size:16px">${E(w.no)}</b><span class="muted">${E(w.time)}</span></div>
+        ${warn.length ? `<div class="bad" style="margin:6px 0;font-weight:600">⚠️ 價格不符：${warn.map(E).join('；')}<br><span class="muted" style="font-weight:400">客人送來的金額和網站價格不一樣（可能是價格剛好在下單時更新，也可能被人改過）。請核對後再匯入。</span></div>` : ''}
         <div style="margin:6px 0">👤 <b>${E(w.name)}</b>　📱 ${E(w.phone)}${w.line ? `　💬 ${E(w.line)}` : ''}<br>🏪 ${E(w.storeName)}門市（${E(w.storeId)}）<span class="muted">${E(w.storeAddr)}</span>${w.note ? `<br>📝 ${E(w.note)}` : ''}</div>
         <div class="table-wrap"><table><thead><tr><th>商品</th><th class="num">數量</th><th class="num">單價</th></tr></thead><tbody>${items}</tbody></table></div>
         <div style="margin:6px 0" id="wo-sum-${E(w.no)}"><b>商品 ${this._money(w.subtotal)}</b>　運費 ${w.ship ? this._money(w.ship) : '免運'}　<b>應收 ${this._money(w.total)}</b></div>
@@ -114,6 +116,7 @@ const WebOrders = {
         try { v = Math.round(Function('"use strict";return (' + s + ')')()); } catch (e) { v = NaN; }
         if (!(v >= 0)) { alert('價格算式不正確'); inp.value = it.price > 0 ? it.price : ''; return; } }
       if (it.orig == null) it.orig = it.price;
+      if (w.subtotal0 == null) { w.subtotal0 = w.subtotal; w.total0 = w.total; }   // 留住客人原始送來的合計（價格核對用）
       it.price = v; inp.value = v || '';
       w.subtotal = w.items.reduce((a, x) => a + (Number(x.price) || 0) * (Number(x.qty) || 0), 0);
       w.total = w.subtotal + (Number(w.ship) || 0);
@@ -121,8 +124,30 @@ const WebOrders = {
       if (sum) sum.innerHTML = `<b>商品 ${this._money(w.subtotal)}</b>　運費 ${w.ship ? this._money(w.ship) : '免運'}　<b>應收 ${this._money(w.total)}</b>`
         + (Number(it.orig) !== v ? `　<span class="muted">（已改價，原 ${this._money(w.items.reduce((a, x) => a + (Number(x.orig != null ? x.orig : x.price) || 0) * (Number(x.qty) || 0), 0))}）</span>` : '');
     }));
+    // ⚠️ 價格不符 → 「套用」網站價
+    box.querySelectorAll('[data-woexp]').forEach(b => b.addEventListener('click', () => {
+      const w = (this.list || []).find(x => x.no === b.dataset.woexp); if (!w) return;
+      const inp = box.querySelector(`.wo-price[data-no="${b.dataset.woexp}"][data-i="${b.dataset.i}"]`); if (!inp) return;
+      inp.value = w.items[+b.dataset.i].expect; inp.dispatchEvent(new Event('change'));
+    }));
     const all = document.getElementById('wo-all');
     if (all) all.addEventListener('click', () => { if (confirm(`確定匯入全部 ${L.length} 張網站訂單？`)) this.importMany(L.map(w => w.no), stOf); });
+  },
+
+  // 網站訂單的價格核對（接單系統收單時已比對網站價格，不符的品項帶 expect／skuBad；合計、運費在這裡用客人原始送來的數字再算一次）
+  _priceWarn(w) {
+    const out = [], its = w.items || [];
+    its.forEach(it => {
+      if (it.expect) out.push(`${String(it.name || it.sku).slice(0, 18)} 單價 ${it.orig != null ? it.orig : it.price}，網站 ${it.expect}`);
+      if (it.skuBad) out.push(`${String(it.name || it.sku).slice(0, 18)} 貨號 ${it.sku}，網站 ${it.skuBad}`);
+    });
+    const p = it => Number(it.orig != null ? it.orig : it.price) || 0;
+    const sum = its.reduce((a, it) => a + p(it) * (Number(it.qty) || 0), 0);
+    const sub0 = w.subtotal0 != null ? w.subtotal0 : w.subtotal, ship = Number(w.ship) || 0, tot0 = w.total0 != null ? w.total0 : w.total;
+    if (Number(sub0) !== sum) out.push('商品合計不符');
+    if (!its.some(it => !p(it)) && ship !== (sum >= this.FREE_SHIP ? 0 : this.SHIP_FEE)) out.push('運費不符');
+    if (Number(tot0) !== Number(sub0) + ship) out.push('應付總額不符');
+    return out;
   },
 
   // 網站訂單 → 客服訂單
@@ -364,7 +389,7 @@ WebOrders.buildSitePrices = async function () {
     const sale = Number(rows[0].賣貨便售價) || 0;
     const refs = rows.flatMap(r => [Number(r.售價), Number(r.愛屋售價)]).filter(x => x > 0);
     if (!sale || !refs.length) { noPrice.push(title.slice(0, 20)); return; }
-    out[key] = [Math.min(...refs), sale];
+    out[key] = [Math.min(...refs), sale, sku || ''];   // 第 3 格貨號：接單系統用來核對網站訂單
   });
   return { out, miss, noPrice };
 };
