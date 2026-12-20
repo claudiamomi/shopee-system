@@ -130,6 +130,69 @@ const Recon = {
   _n(v) { const x = Number(String(v == null ? '' : v).replace(/[,\s]/g, '')); return Number.isFinite(x) ? x : 0; },
   _summary(sheets, label) { const r = (sheets['Summary'] || []).find(r => (r || [])[0] === label); return r ? String(r[1] || '') : ''; },
 
+  /* ---------- 訂單報表（算毛利用）：記住每筆訂單賣了哪些商品，只存訂單編號／日期／貨號／數量／品名，不存客人資料 ---------- */
+  ORDK: 'recon-orders-v1',
+  _orders() { try { return JSON.parse(localStorage.getItem(this.ORDK) || '{}'); } catch (e) { return {}; } },
+  async readOrders(file, password) {
+    let buf = await file.arrayBuffer();
+    if (typeof XlsxDecrypt !== 'undefined' && XlsxDecrypt.isEncrypted(buf)) {
+      if (!password) { const e = new Error('這份訂單報表有密碼'); e.needPw = true; throw e; }
+      buf = await XlsxDecrypt.decrypt(buf, password);
+    }
+    const sheets = await this.readXlsx(new Blob([buf]));
+    const rows = Object.values(sheets).find(r => (r || []).some(x => (x || []).includes('訂單編號') && x.includes('數量')));
+    const list = this._table(rows, ['訂單編號', '數量']);
+    if (!list.length) throw new Error(`${file.name} 不是蝦皮訂單報表`);
+    const db = this._orders(), seen = {};
+    list.forEach(o => {
+      const id = String(o['訂單編號']).trim();
+      if (!seen[id]) { seen[id] = 1; db[id] = { d: String(o['訂單成立日期'] || '').slice(0, 10), st: String(o['訂單狀態'] || '').slice(0, 6), it: [] }; }
+      const q = this._n(o['數量']) - this._n(o['退貨數量']);
+      db[id].it.push([String(o['商品選項貨號'] || '').trim(), String(o['主商品貨號'] || '').trim(), q, String(o['商品名稱'] || '').slice(0, 40), String(o['商品選項名稱'] || '').slice(0, 30), this._n(o['商品活動價格']) || this._n(o['商品原價'])]);
+    });
+    const ids = Object.keys(db);                                   // 最多留 6000 筆，太舊的先丟
+    if (ids.length > 6000) ids.sort((a, b) => (db[a].d || '').localeCompare(db[b].d || '')).slice(0, ids.length - 6000).forEach(k => delete db[k]);
+    localStorage.setItem(this.ORDK, JSON.stringify(db));
+    const ds = Object.keys(seen).map(k => db[k].d).filter(Boolean).sort();
+    return { n: Object.keys(seen).length, from: ds[0] || '', to: ds[ds.length - 1] || '' };
+  },
+  // 蝦皮貨號 → 系統商品：選項貨號（去掉結尾 S 現貨／W 預購）→ 選項貨號原樣 → 主商品貨號
+  _prod(opt, main) {
+    const P = this._pmap || (this._pmap = Object.fromEntries(DB.取商品().filter(p => p.貨號).map(p => [String(p.貨號).toUpperCase(), p])));
+    const c = [opt.replace(/[SW]$/i, ''), opt, main, main.replace(/[SW]$/i, '')].map(s => String(s || '').toUpperCase()).filter(Boolean);
+    for (const k of c) if (P[k]) return P[k];
+    return null;
+  },
+  // 每筆真實毛利 ＝ 錢包入帳 − 商品成本 − 營業稅（稅率取賣場設定的「稅」，CC 5%）
+  profit(r) {
+    this._pmap = null;
+    const db = this._orders(), 賣場 = DB.取賣場()[r.storeKey] || {}, 稅率 = Number(賣場.稅) || 0;
+    const byItem = {}, miss = {};
+    let n = 0, 入帳 = 0, 成本 = 0, 稅 = 0, 營業額 = 0, 缺 = 0;
+    r.rows.forEach(x => {
+      x.毛利 = null; x.品項 = null;
+      const o = db[x.id]; if (!o) return;
+      let c = 0, ok = true;
+      x.品項 = o.it.map(([opt, main, q, name, spec, price]) => {
+        const p = this._prod(opt, main); const u = p ? 算單件(p, 賣場, 0).成本 : null;
+        if (!p) { ok = false; const k = opt || main || name; miss[k] = miss[k] || { 貨號: opt || main, name, n: 0 }; miss[k].n += q; }
+        else c += u * q;
+        return { 貨號: p ? p.貨號 : (opt || main), 品名: p ? p.品名 : name, spec, q, 成本: u, 售: (Number(price) || 0) * q };
+      });
+      if (!ok) { 缺++; return; }
+      const t = Math.round(x.原價 * 稅率), g = x.入帳 - c - t;
+      x.成本 = c; x.稅 = t; x.毛利 = g;
+      n++; 入帳 += x.入帳; 成本 += c; 稅 += t; 營業額 += x.原價;
+      x.品項.forEach(it => {                                      // 商品排行：訂單毛利依各品項售價占比分配
+        const k = it.貨號, e = byItem[k] || (byItem[k] = { 貨號: k, 品名: it.品名, q: 0, 毛利: 0 });
+        const 售合 = x.品項.reduce((a, y) => a + y.售, 0); e.q += it.q; e.毛利 += 售合 ? g * it.售 / 售合 : g / x.品項.length;
+      });
+    });
+    const 無單 = r.rows.filter(x => !db[x.id]).map(x => x.日期).filter(Boolean).sort();
+    return { n, 入帳, 成本, 稅, 營業額, 毛利: 入帳 - 成本 - 稅, 稅率, 缺, 無單: 無單.length, 無單從: 無單[0] || '', 無單至: 無單[無單.length - 1] || '',
+      items: Object.values(byItem).sort((a, b) => b.毛利 - a.毛利), miss: Object.values(miss), low: r.rows.filter(x => x.毛利 != null && x.毛利 < x.原價 * 0.1).sort((a, b) => a.毛利 - b.毛利) };
+  },
+
   /* ---------- 畫面 ---------- */
   render() {
     const 賣場 = DB.取賣場(), opts = Object.keys(賣場).filter(k => 賣場[k].類型 !== '簡易');
@@ -138,7 +201,12 @@ const Recon = {
       <div class="card"><div class="toolbar" style="flex-wrap:wrap;gap:10px">
         <label class="btn btn-primary" style="cursor:pointer">📂 選擇進帳報表<input type="file" id="rc-file" accept=".xlsx" hidden></label>
         <label>賣場 <select id="rc-store">${opts.map(k => `<option value="${k}">${this._e(賣場[k].名稱)}</option>`).join('')}</select></label>
-        <span class="muted" id="rc-state"></span></div></div>
+        <span class="muted" id="rc-state"></span></div>
+        <div class="toolbar" style="flex-wrap:wrap;gap:10px;margin-top:10px;border-top:1px dashed var(--line);padding-top:10px">
+        <label class="btn" style="cursor:pointer">📂 加入訂單報表（算毛利用）<input type="file" id="rc-ord" accept=".xlsx" multiple hidden></label>
+        <span id="rc-pwbox" hidden><input id="rc-pw" type="password" placeholder="蝦皮給的檔案密碼" autocomplete="off" style="max-width:180px"> <button class="btn btn-primary btn-sm" id="rc-pwgo">解鎖</button></span>
+        <span class="muted" id="rc-ostate">${(n => n ? `已記住 ${n} 筆訂單的商品明細` : '蝦皮「我的銷售 → 訂單 → 匯出」的訂單報表，有密碼也可以直接選')(Object.keys(this._orders()).length)}</span></div>
+        <div class="muted" style="font-size:12.5px;margin-top:6px">進帳報表沒有商品資料，所以要搭配訂單報表才能算毛利。訂單報表只記住訂單編號、日期、貨號、數量、品名，不記客人資料；上傳過的會一直記著，下次不用重傳。密碼只用來解這一次，不會存起來。</div></div>
       <div id="rc-out">${this.result ? this.resultHTML(this.result) : ''}</div>`;
   },
   _e(s) { return App._esc(String(s == null ? '' : s)); },
@@ -146,6 +214,21 @@ const Recon = {
     const E = s => this._e(s), M = n => 'NT$' + Math.round(n).toLocaleString('en-US');
     const 賣場 = DB.取賣場()[r.storeKey] || {};
     const bad = r.rows.filter(x => x.問題.length), note = r.rows.filter(x => !x.問題.length && x.提醒.length);
+    const P = this.profit(r), pct = (a, b) => b ? (a / b * 100).toFixed(1) + '%' : '-';
+    const profitHTML = !P.n && !P.缺 ? `<div class="hint" style="margin-top:16px">💡 想看毛利？上面「加入訂單報表」選一份涵蓋 ${E(r.rows.map(x => x.日期).sort()[0] || '')}～${E(r.至)} 成立訂單的蝦皮訂單報表。</div>` : `
+      <div class="card" style="margin-top:16px"><h2>💹 真實毛利（${P.n} 筆）</h2>
+        <div class="muted" style="margin:-6px 0 10px">毛利 ＝ 錢包實際入帳 − 商品成本（成本表的進貨價×匯率＋空運費）− 營業稅 ${(P.稅率 * 100).toFixed(0)}%。蝦皮手續費已經從入帳扣掉了。</div>
+        <div class="kpis"><div class="kpi"><div class="label">商品金額</div><div class="value">${M(P.營業額)}</div><div class="sub">入帳 ${M(P.入帳)}</div></div>
+          <div class="kpi"><div class="label">商品成本</div><div class="value">${M(P.成本)}</div><div class="sub">營業稅 ${M(P.稅)}</div></div>
+          <div class="kpi"><div class="label">毛利</div><div class="value ${P.毛利 >= 0 ? 'good' : 'bad'}">${M(P.毛利)}</div><div class="sub">毛利率 ${pct(P.毛利, P.營業額)}</div></div>
+          <div class="kpi"><div class="label">每筆平均毛利</div><div class="value">${M(P.n ? P.毛利 / P.n : 0)}</div><div class="sub">${P.n} 筆有算到</div></div></div>
+        ${P.無單 || P.缺 ? `<div class="muted" style="margin-top:8px">${P.無單 ? `⏳ 另有 ${P.無單} 筆（成立日 ${E(P.無單從)}～${E(P.無單至)}）訂單報表裡沒有，沒算進去，加入那段期間的訂單報表就會補上。` : ''}${P.缺 ? ` ⚠️ ${P.缺} 筆有商品對不到成本表，沒算進去（見下方）。` : ''}</div>` : ''}
+        ${P.miss.length ? `<div style="margin-top:10px"><b class="bad">成本表找不到的蝦皮貨號</b>：${P.miss.map(m => `${E(m.貨號 || '（無貨號）')} ${E(m.name.slice(0, 20))}×${m.n}`).join('、')}<div class="muted" style="font-size:12.5px">到商品成本表新增這個貨號，或把蝦皮賣場的商品選項貨號改成和成本表一致。</div></div>` : ''}
+        ${P.low.length ? `<h3 style="margin-top:14px">⚠️ 毛利偏低（低於商品金額 10%）</h3><div class="table-wrap"><table><thead><tr><th>訂單</th><th>商品</th><th class="num">入帳</th><th class="num">成本＋稅</th><th class="num">毛利</th></tr></thead><tbody>
+          ${P.low.map(x => `<tr><td>${E(x.id)}<br><span class="muted" style="font-size:12px">${E(x.日期)}</span></td><td style="font-size:13px">${x.品項.map(i => `${E(i.貨號)} ${E(String(i.品名).slice(0, 22))} ×${i.q}`).join('<br>')}</td><td class="num">${M(x.入帳)}</td><td class="num">${M(x.成本 + x.稅)}</td><td class="num ${x.毛利 < 0 ? 'bad' : ''}">${M(x.毛利)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+        ${P.items.length ? `<details style="margin-top:14px"><summary style="cursor:pointer"><b>商品毛利排行（${P.items.length} 樣）</b></summary><div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>商品</th><th class="num">件數</th><th class="num">毛利</th><th class="num">每件</th></tr></thead><tbody>
+          ${P.items.map(i => `<tr><td><b>${E(i.貨號)}</b> ${E(String(i.品名).slice(0, 30))}</td><td class="num">${i.q}</td><td class="num ${i.毛利 < 0 ? 'bad' : ''}">${M(i.毛利)}</td><td class="num">${M(i.q ? i.毛利 / i.q : 0)}</td></tr>`).join('')}</tbody></table>
+          <div class="muted" style="font-size:12.5px">一張訂單有多樣商品時，訂單毛利依各商品售價占比分配。</div></div></details>` : ''}</div>`;
     const row = x => `<tr><td><b>${E(x.id)}</b><br><span class="muted" style="font-size:12px">成立 ${E(x.日期)}${x.檔期 ? '（促銷檔期）' : ''}・入帳 ${E(x.入帳日)}</span></td>
       <td class="num">${M(x.原價)}</td>
       <td style="font-size:13px">${x.問題.map(p => `<div class="bad">⚠️ ${E(p.名)}：實扣 ${p.實}，應扣 ${p.應}，<b>多扣 ${p.差}</b></div>`).join('')}${x.提醒.map(t => `<div class="muted">ℹ️ ${E(t)}</div>`).join('')}</td></tr>`;
@@ -154,6 +237,7 @@ const Recon = {
         <div class="kpi"><div class="label">💰 商品金額／入帳</div><div class="value">${M(r.入帳)}</div><div class="sub">商品 ${M(r.營業額)}</div></div>
         <div class="kpi"><div class="label">🧾 蝦皮費用合計</div><div class="value">${M(r.費用)}</div><div class="sub">占商品金額 ${r.營業額 ? (r.費用 / r.營業額 * 100).toFixed(1) : 0}%・預購單 ${r.預購單}/${r.訂單}</div></div>
         <div class="kpi"><div class="label">${r.多扣 ? '⚠️ 疑似多扣' : '✅ 核對結果'}</div><div class="value ${r.多扣 ? 'bad' : 'good'}">${r.多扣 ? M(r.多扣) : '沒有多扣'}</div><div class="sub">${r.合格} 筆完全吻合・${r.問題單} 筆多扣・${r.提醒單} 筆留意</div></div></div>
+      ${profitHTML}
       ${bad.length ? `<div class="card" style="margin-top:16px"><h2>⚠️ 疑似多扣（${bad.length} 筆）</h2>
         <div class="muted" style="margin:-6px 0 8px">可以拿訂單編號到蝦皮賣家中心「我的進帳」查明細，或向蝦皮客服反映。</div>
         <div class="table-wrap"><table><thead><tr><th>訂單</th><th class="num">商品金額</th><th>原因</th></tr></thead><tbody>${bad.map(row).join('')}</tbody></table></div></div>` : ''}
@@ -187,6 +271,30 @@ const Recon = {
       } catch (e) { st.textContent = '⚠️ ' + (e.message || e); }
     };
     document.getElementById('rc-file').addEventListener('change', e => { const f = e.target.files[0]; if (f) { this._picked = false; run(f); } });
+    // 訂單報表：可一次選多份；有密碼的會停下來請妳輸入密碼
+    const os = document.getElementById('rc-ostate'), pwbox = document.getElementById('rc-pwbox'), pw = document.getElementById('rc-pw');
+    let queue = [];
+    const runOrders = async () => {
+      const done = [];
+      while (queue.length) {
+        const f = queue[0];
+        os.textContent = `讀取 ${f.name}…`;
+        try {
+          const r = await this.readOrders(f, pw.value);
+          done.push(`${f.name}：${r.n} 筆（${r.from}～${r.to}）`); queue.shift();
+        } catch (e) {
+          if (e.needPw) { pwbox.hidden = false; pw.value = ''; pw.focus(); os.textContent = `🔐 ${f.name} 有密碼，請輸入蝦皮給的檔案密碼`; return; }
+          if (/密碼不正確/.test(e.message)) { pwbox.hidden = false; pw.value = ''; pw.focus(); os.textContent = `🔐 密碼不正確，請再輸入一次（${f.name}）`; return; }
+          done.push(`⚠️ ${f.name}：${e.message || e}`); queue.shift();
+        }
+      }
+      pwbox.hidden = true; pw.value = '';
+      os.textContent = `✅ ${done.join('；')}・目前共記住 ${Object.keys(this._orders()).length} 筆訂單`;
+      if (this.result) document.getElementById('rc-out').innerHTML = this.resultHTML(this.result);
+    };
+    document.getElementById('rc-ord').addEventListener('change', e => { queue = [...e.target.files]; e.target.value = ''; if (queue.length) runOrders(); });
+    document.getElementById('rc-pwgo').addEventListener('click', () => { if (pw.value) runOrders(); });
+    pw.addEventListener('keydown', e => { if (e.key === 'Enter' && pw.value) runOrders(); });
     sel.addEventListener('change', () => {
       if (!this._sheets) return;
       this._picked = true;
