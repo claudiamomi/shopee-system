@@ -83,16 +83,16 @@ const WebOrders = {
     }
     const prods = DB.取商品();
     const cards = L.map(w => {
-      const items = (w.items || []).map(it => {
+      const items = (w.items || []).map((it, ii) => {
         const p = prods.find(x => x.貨號 === it.sku);
         return `<tr><td>${it.sku ? `<b>${E(it.sku)}</b>` : '<span class="bad">無貨號</span>'}｜${p ? E(p.品名) : `<span class="bad">⚠️ 成本表找不到</span> ${E(it.name)}`}${it.spec ? `<br><span class="pill wait">規格</span> ${E(it.spec)}` : ''}</td>
-          <td class="num">${Number(it.qty) || 0}</td><td class="num">${it.price > 0 ? this._money(it.price) : '<span class="bad">待確認</span>'}</td></tr>`;
+          <td class="num">${Number(it.qty) || 0}</td><td class="num"><input class="wo-price" data-no="${E(w.no)}" data-i="${ii}" type="text" inputmode="decimal" value="${it.price > 0 ? Number(it.price) : ''}" placeholder="待確認" style="width:90px;text-align:right" title="有談折扣直接改這裡，可打算式，例：1390*0.95">${it.orig != null && Number(it.orig) !== Number(it.price) ? `<div class="muted" style="font-size:11.5px">原價 ${this._money(it.orig)}</div>` : ''}</td></tr>`;
       }).join('');
       return `<div class="card" style="margin:10px 0;border:1.5px solid var(--line,#dbe4f0)">
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:baseline"><b style="font-size:16px">${E(w.no)}</b><span class="muted">${E(w.time)}</span></div>
         <div style="margin:6px 0">👤 <b>${E(w.name)}</b>　📱 ${E(w.phone)}${w.line ? `　💬 ${E(w.line)}` : ''}<br>🏪 ${E(w.storeName)}門市（${E(w.storeId)}）<span class="muted">${E(w.storeAddr)}</span>${w.note ? `<br>📝 ${E(w.note)}` : ''}</div>
         <div class="table-wrap"><table><thead><tr><th>商品</th><th class="num">數量</th><th class="num">單價</th></tr></thead><tbody>${items}</tbody></table></div>
-        <div style="margin:6px 0"><b>商品 ${this._money(w.subtotal)}</b>　運費 ${w.ship ? this._money(w.ship) : '免運'}　<b>應收 ${this._money(w.total)}</b></div>
+        <div style="margin:6px 0" id="wo-sum-${E(w.no)}"><b>商品 ${this._money(w.subtotal)}</b>　運費 ${w.ship ? this._money(w.ship) : '免運'}　<b>應收 ${this._money(w.total)}</b></div>
         <div class="toolbar"><select class="wo-st" data-no="${E(w.no)}">${App.訂單狀態序.map(s => `<option value="${s}" ${s === '可出貨' ? 'selected' : ''}>${App.訂單區標[s]}</option>`).join('')}</select>
           <button class="btn btn-primary btn-sm" data-woimp="${E(w.no)}">✅ 確認匯入</button>
           <button class="btn btn-sm btn-danger" data-wodis="${E(w.no)}">🗑 捨棄</button></div></div>`;
@@ -105,6 +105,22 @@ const WebOrders = {
     const stOf = no => (box.querySelector(`.wo-st[data-no="${no}"]`) || {}).value || '可出貨';
     box.querySelectorAll('[data-woimp]').forEach(b => b.addEventListener('click', () => this.importMany([b.dataset.woimp], stOf)));
     box.querySelectorAll('[data-wodis]').forEach(b => b.addEventListener('click', () => this.discard(b.dataset.wodis)));
+    // 改價：可打算式（只允許數字與 + - * / . 括號）；改完即時更新商品合計與應收
+    box.querySelectorAll('.wo-price').forEach(inp => inp.addEventListener('change', () => {
+      const w = (this.list || []).find(x => x.no === inp.dataset.no); if (!w) return;
+      const it = w.items[+inp.dataset.i], s = inp.value.trim();
+      let v = 0;
+      if (s) { if (!/^[0-9+\-*\/().\s]+$/.test(s)) { alert('價格只能填數字或算式，例：1390*0.95'); inp.value = it.price > 0 ? it.price : ''; return; }
+        try { v = Math.round(Function('"use strict";return (' + s + ')')()); } catch (e) { v = NaN; }
+        if (!(v >= 0)) { alert('價格算式不正確'); inp.value = it.price > 0 ? it.price : ''; return; } }
+      if (it.orig == null) it.orig = it.price;
+      it.price = v; inp.value = v || '';
+      w.subtotal = w.items.reduce((a, x) => a + (Number(x.price) || 0) * (Number(x.qty) || 0), 0);
+      w.total = w.subtotal + (Number(w.ship) || 0);
+      const sum = document.getElementById('wo-sum-' + w.no);
+      if (sum) sum.innerHTML = `<b>商品 ${this._money(w.subtotal)}</b>　運費 ${w.ship ? this._money(w.ship) : '免運'}　<b>應收 ${this._money(w.total)}</b>`
+        + (Number(it.orig) !== v ? `　<span class="muted">（已改價，原 ${this._money(w.items.reduce((a, x) => a + (Number(x.orig != null ? x.orig : x.price) || 0) * (Number(x.qty) || 0), 0))}）</span>` : '');
+    }));
     const all = document.getElementById('wo-all');
     if (all) all.addEventListener('click', () => { if (confirm(`確定匯入全部 ${L.length} 張網站訂單？`)) this.importMany(L.map(w => w.no), stOf); });
   },
@@ -116,6 +132,7 @@ const WebOrders = {
       const p = prods.find(x => x.貨號 === it.sku);
       if (!it.sku || !p) flags.push(`⚠️成本表找不到貨號「${it.sku || '無'}」（${it.name}）`);
       if (!(Number(it.price) > 0)) flags.push(`⚠️價格待確認：${it.name}`);
+      if (it.orig != null && Number(it.orig) !== Number(it.price)) flags.push(`已議價：${it.sku || it.name} 原價${it.orig}→${it.price}`);
       if (it.spec) specs.push(`${it.sku || it.name} 規格：${it.spec}`);
       const 單價 = Number(it.price) > 0 ? Number(it.price) : (p && typeof 賣場售價 === 'function' ? 賣場售價(p, '711賣貨便') : 0) || 0;
       const o = { 貨號: it.sku || '', 數量: Number(it.qty) || 1, 單價 };
