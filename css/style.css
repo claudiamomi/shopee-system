@@ -404,3 +404,7 @@ tr.need-map td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
   .m-cards tbody tr.section-head, .m-cards tbody tr:has(> td.empty) { grid-column: 1 / -1; }
 }
 @media (max-width: 860px) { .page-head p.m-hide { display: none; } }   /* 說明文字手機上收起來，電腦版看得到 */
+
+/* 選單裡的外部連結（購物網站）：和系統頁面隔開，右邊小箭頭表示會另開分頁 */
+.nav a.nav-ext { margin-top: 10px; border-top: 1px solid rgba(255,255,255,.12); padding-top: 18px; }
+.nav a .ext { width: 14px; height: 14px; margin-left: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
