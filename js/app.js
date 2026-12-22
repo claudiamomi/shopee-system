@@ -3,7 +3,7 @@
  * ============================================================ */
 
 const App = {
-  view: 'calc',
+  view: 'purchases',
   cart: [], // 訂單試算的品項
 
   async start() {
@@ -30,7 +30,7 @@ const App = {
       el.innerHTML = '<div class="empty">☁️ 雲端同步中…<br><span class="muted">（喚醒雲端可能需幾秒，請稍候）</span></div>';
       await Cloud.syncIn();
     }
-    this.go('calc');
+    this.go('purchases');   // 開啟系統的預設頁
     this.updateCloudBadge();
     // 開機沒連上雲端 → 背景自動重試（每 15 秒），連上後自動重畫，不用再手動按「儲存並連線」
     if (Cloud.enabled() && !Cloud.synced) {
