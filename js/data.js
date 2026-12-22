@@ -239,20 +239,21 @@ const DB = {
   },
 
   取商品() { return this.init().商品; },
-  存商品(list) { const s = this.init(); s.商品 = list; this._write(s); this._push('商品', list); },
+  存商品(list) { Net.guard(); const s = this.init(); s.商品 = list; this._write(s); this._push('商品', list); },
 
   取賣場() { return this.init().賣場; },
-  存賣場(obj) { const s = this.init(); s.賣場 = obj; this._write(s); this._push('賣場', obj); },
+  存賣場(obj) { Net.guard(); const s = this.init(); s.賣場 = obj; this._write(s); this._push('賣場', obj); },
 
   取活動日() { return this.init().活動日; },
-  存活動日(list) { const s = this.init(); s.活動日 = list; this._write(s); this._push('活動日', list); },
+  存活動日(list) { Net.guard(); const s = this.init(); s.活動日 = list; this._write(s); this._push('活動日', list); },
   取營業活動日() { return this.init().營業活動日 || []; },
-  存營業活動日(list) { const s = this.init(); s.營業活動日 = list; this._write(s); this._push('營業活動日', list); },
+  存營業活動日(list) { Net.guard(); const s = this.init(); s.營業活動日 = list; this._write(s); this._push('營業活動日', list); },
 
   // 共用參數：美金匯率（浮動，可隨時改）／空運費。改後套進 SPEC、存檔、推雲端。
   取匯率() { return this.init().匯率; },
   取空運費() { return this.init().空運費_每磅; },
   存參數(obj) {
+    Net.guard();
     const s = this.init();
     if (obj && Number(obj.匯率) > 0) s.匯率 = Number(obj.匯率);
     if (obj && Number(obj.空運費_每磅) >= 0) s.空運費_每磅 = Number(obj.空運費_每磅);
@@ -260,14 +261,14 @@ const DB = {
   },
 
   取採購() { const s = this.init(); return s.採購 || (s.採購 = JSON.parse(JSON.stringify(採購種子)), this._write(s), s.採購); },
-  存採購(list) { const s = this.init(); s.採購 = list; this._write(s); this._push('採購', list); },
+  存採購(list) { Net.guard(); const s = this.init(); s.採購 = list; this._write(s); this._push('採購', list); },
 
   // 客服訂單（LINE@ 溝通、7-11 賣貨便取貨付款寄出）
   取訂單() { const s = this.init(); return s.訂單 || (s.訂單 = [], this._write(s), s.訂單); },
-  存訂單(list) { const s = this.init(); s.訂單 = list; this._write(s); this._push('訂單', list); },
+  存訂單(list) { Net.guard(); const s = this.init(); s.訂單 = list; this._write(s); this._push('訂單', list); },
 
   取待確認() { const s = this.init(); return s.待確認 || (s.待確認 = [], this._write(s), s.待確認); },
-  存待確認(list) { const s = this.init(); s.待確認 = list; this._write(s); if (typeof Cloud !== 'undefined') Cloud.setPending(list); },
+  存待確認(list) { Net.guard(); const s = this.init(); s.待確認 = list; this._write(s); if (typeof Cloud !== 'undefined') Cloud.setPending(list); },
 
   // 判斷本機是不是「真實資料」而非剛灌入的預設種子（給雲端初始化上傳當守門員用）。
   // 商品數與種子不同、或已有採購批次，就當作真實資料。
@@ -281,8 +282,8 @@ const DB = {
 
   // 匯出 / 匯入（跨裝置搬資料的暫時方案，雲端接上前先用這個）
   匯出() { return JSON.stringify(this.init(), null, 2); },
-  匯入(json) { const s = JSON.parse(json); this._write(s); return s; },
-  重置() { localStorage.removeItem(this.KEY); return this.init(); },
+  匯入(json) { Net.guard(); const s = JSON.parse(json); this._write(s); return s; },
+  重置() { Net.guard(); localStorage.removeItem(this.KEY); return this.init(); },
 };
 
 /* ---------- 雲端同步層（用 Google 試算表 + Apps Script Web App 當後端）----------
@@ -326,6 +327,12 @@ const Cloud = {
   //    避免誤判「連不上」而擋住存檔（那會造成「改了又被雲端蓋回」）。單次 fetch 加 25 秒逾時保護。
   async syncIn(retries = 6) {
     if (!this.enabled()) { this.status = 'off'; this.synced = false; return; }
+    if (!navigator.onLine) {                                  // 沒網路 → 不空等，直接用上次同步的資料（唯讀）
+      this.status = 'error';
+      if (!(this._pending && Object.keys(this._pending).length)) this.synced = false;
+      if (typeof App !== 'undefined' && App.updateCloudBadge) App.updateCloudBadge();
+      return;
+    }
     this.status = 'syncing';
     if (typeof App !== 'undefined' && App.updateCloudBadge) App.updateCloudBadge();
     for (let attempt = 0; attempt <= retries; attempt++) {
@@ -348,12 +355,12 @@ const Cloud = {
           DB._setPendingLocal(待確認);
           if (待確認.length !== (j.pending || []).length) this.setPending(待確認); // 順手清掉雲端的殘留
           this._rememberBase(j.data);                        // 記下雲端現有的批次／訂單 id（合併時判斷「別處新增」vs「本機刪除」）
-          this._lastSync = Date.now();
+          this._lastSync = Date.now(); Net.markSync();
           this.status = 'ok';
           this.synced = true;                                // ✅ 這台已與雲端對齊，之後才准推雲端
           return;
         }
-      } catch (e) { console.warn(`雲端拉取失敗（第 ${attempt + 1} 次）`, e); }
+      } catch (e) { if (e instanceof TypeError) { Net.onFail(); } console.warn(`雲端拉取失敗（第 ${attempt + 1} 次）`, e); }
       if (attempt < retries) await new Promise(res => setTimeout(res, Math.min(3000 + attempt * 2000, 10000))); // 遞增等待喚醒冷啟動
     }
     this.status = 'error'; this.synced = false;              // 幾次都失敗 → 維持未同步，禁止推雲端
@@ -422,7 +429,7 @@ const Cloud = {
       if (pend.params) { d.匯率 = pend.params.匯率; d.空運費_每磅 = pend.params.空運費_每磅; }
       await this._post('saveData', d);
       if (this.status === 'error') throw new Error('存檔失敗');
-      this._rememberBase(d); this._lastSync = Date.now();
+      this._rememberBase(d); this._lastSync = Date.now(); Net.markSync();
       // 合併後雲端比本機多（別處新增的批次）→ 寫回本機並重畫，畫面才看得到
       if ((pend.採購 && d.採購.length !== pend.採購.length) || (pend.訂單 && d.訂單.length !== pend.訂單.length)) {
         DB._overwriteMain({ 採購: d.採購, 訂單: d.訂單 });

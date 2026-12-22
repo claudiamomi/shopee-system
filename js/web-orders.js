@@ -260,6 +260,7 @@ const WebOrders = {
     const ids = [...document.querySelectorAll('.mx-ck:checked')].map(c => c.dataset.id);
     if (!ids.length) return alert('請先勾選要匯出的訂單');
     if (ids.length > 500) return alert('賣貨便一次最多 500 筆');
+    Net.guard();   // 離線時先擋，免得檔案下載了、狀態卻沒存到
     const all = DB.取訂單(), sel = ids.map(id => all.find(o => o.id === id)).filter(Boolean);
     const bad = sel.filter(o => this._check(o).length);
     if (bad.length) return alert('有訂單資料不完整：' + bad.map(o => o.客人).join('、'));

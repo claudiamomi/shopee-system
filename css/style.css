@@ -318,3 +318,14 @@ tr.need-map td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
 
 /* 按鈕的小圖示改單色，跟著文字顏色走（舊瀏覽器會維持彩色） */
 .btn { font-variant-emoji: text; }
+
+/* ---------- 主畫面 App：離線提示、更新提示 ---------- */
+.net-bar { background: #fff0e4; color: #7a3000; border-bottom: 1px solid #efbd9b; padding: 10px 34px; font-size: 14px; font-weight: 500; }
+.net-toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70;
+  display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 32px);
+  background: var(--navy); color: #fff; border-radius: var(--radius); padding: 12px 18px; font-size: 14px;
+  box-shadow: 0 8px 28px rgba(14,45,82,.3);
+}
+.net-toast .btn { flex: none; border-color: #fff; }
+@media (max-width: 860px) { .net-bar { padding: 10px 16px; } }

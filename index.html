@@ -4,11 +4,18 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>蝦皮代購成本系統</title>
+  <!-- 主畫面 App -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0e2d52">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="代購成本">
   <!-- 字型不擋畫面：抓不到時自動改用電腦內建字型 -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&family=Roboto:wght@400;500;700&display=swap" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="css/style.css?v=101">
+  <link rel="stylesheet" href="css/style.css?v=102">
 </head>
 <body>
   <div class="app" id="app">
@@ -33,7 +40,7 @@
         <a data-view="stores"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9l1.500-5h13L20 9M4 9h16M5.500 9v11h13V9M10 20v-6h4v6"/></svg>賣場設定</a>
         <a data-view="data"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6M5 12c0 1.700 3.100 3 7 3s7-1.300 7-3"/></svg>資料備份</a>
       </nav>
-      <div class="sidebar-foot"><span id="cloud-badge">💾 本機</span><br>build 1222-101</div>
+      <div class="sidebar-foot"><span id="cloud-badge">💾 本機</span><br>build 1222-102</div>
     </aside>
 
     <!-- 主區 -->
@@ -43,20 +50,22 @@
         <b>代購成本系統</b>
         <button class="hamburger" id="hamburger">☰</button>
       </div>
+      <div class="net-bar" id="net-bar" role="status" hidden></div>
       <div class="content" id="content"></div>
     </main>
   </div>
 
-  <script src="js/data.js?v=101"></script>
-  <script src="js/calc.js?v=101"></script>
-  <script src="js/le-parser.js?v=101"></script>
-  <script src="js/cc-catalog.js?v=101"></script>
-  <script src="js/mx-template.js?v=101"></script>
-  <script src="js/web-orders.js?v=101"></script>
-  <script src="js/cust-history.js?v=101"></script>
-  <script src="js/xlsx-decrypt.js?v=101"></script>
-  <script src="js/shopee-recon.js?v=101"></script>
-  <script src="js/monthly-report.js?v=101"></script>
-  <script src="js/app.js?v=101"></script>
+  <script src="js/pwa.js?v=102"></script>
+  <script src="js/data.js?v=102"></script>
+  <script src="js/calc.js?v=102"></script>
+  <script src="js/le-parser.js?v=102"></script>
+  <script src="js/cc-catalog.js?v=102"></script>
+  <script src="js/mx-template.js?v=102"></script>
+  <script src="js/web-orders.js?v=102"></script>
+  <script src="js/cust-history.js?v=102"></script>
+  <script src="js/xlsx-decrypt.js?v=102"></script>
+  <script src="js/shopee-recon.js?v=102"></script>
+  <script src="js/monthly-report.js?v=102"></script>
+  <script src="js/app.js?v=102"></script>
 </body>
 </html>

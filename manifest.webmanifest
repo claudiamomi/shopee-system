@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "蝦皮代購成本系統",
+  "short_name": "代購成本",
+  "description": "採購批次、賣貨便訂單、商品成本、蝦皮對帳與月報表",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0e2d52",
+  "theme_color": "#0e2d52",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -24,11 +24,18 @@ const App = {
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); // 要求瀏覽器別自動清掉設定
     } catch (e) { /* 忽略 */ }
     DB.init();
+    Net.start();
     this.bindNav();
     const el = document.getElementById('content');
     if (Cloud.enabled()) {
       el.innerHTML = '<div class="empty">☁️ 雲端同步中…<br><span class="muted">（喚醒雲端可能需幾秒，請稍候）</span></div>';
-      await Cloud.syncIn();
+      const sync = Cloud.syncIn();
+      await Promise.race([sync, Net.waitFail()]);
+      if (Cloud.status === 'syncing') sync.then(() => {     // 連不上 → 先顯示上次的資料（唯讀），背景繼續試，連上再重畫目前頁面
+        this.updateCloudBadge();
+        const ae = document.activeElement;
+        if (Cloud.synced && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) this.go(this.view);
+      });
     }
     this.go('purchases');   // 開啟系統的預設頁
     this.updateCloudBadge();
@@ -74,6 +81,7 @@ const App = {
   },
   maybeShowSyncBanner(view) {
     if (!(Cloud.enabled() && !Cloud.synced)) return;
+    if (Net.locked()) return;                       // 離線時改由最上方的離線提示說明
     const el = document.getElementById('content');
     if (!el || document.getElementById('sync-warn')) return;
     el.insertAdjacentHTML('afterbegin', this.syncBannerHTML());
@@ -128,10 +136,11 @@ const App = {
   },
 
   updateCloudBadge() {
+    Net.paint();
     const el = document.getElementById('cloud-badge');
     if (!el) return;
     const map = { off:'💾 本機', ok:'☁️ 已同步', syncing:'⏳ 同步中', error:'⚠️ 雲端失敗' };
-    el.textContent = Cloud.needKey && Cloud.status === 'error' ? '🔐 缺雲端金鑰' : (map[Cloud.status] || '💾 本機');
+    el.textContent = Net.locked() ? '📴 離線' : Cloud.needKey && Cloud.status === 'error' ? '🔐 缺雲端金鑰' : (map[Cloud.status] || '💾 本機');
     if (Cloud.status === 'ok') {                    // 一旦同步成功，把「未同步提示」收掉
       const t = document.getElementById('unsync-toast'); if (t) t.remove();
     }
