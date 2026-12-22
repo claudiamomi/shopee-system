@@ -26,6 +26,7 @@ const App = {
     DB.init();
     Net.start();
     this.bindNav();
+    this._cardLabels();
     const el = document.getElementById('content');
     if (Cloud.enabled()) {
       el.innerHTML = '<div class="empty">☁️ 雲端同步中…<br><span class="muted">（喚醒雲端可能需幾秒，請稍候）</span></div>';
@@ -144,6 +145,15 @@ const App = {
     if (Cloud.status === 'ok') {                    // 一旦同步成功，把「未同步提示」收掉
       const t = document.getElementById('unsync-toast'); if (t) t.remove();
     }
+  },
+
+  // 手機上清單改成卡片（樣式見 style.css 的 .m-cards）：表頭收起來，所以把欄名寫到每格的 data-l，由樣式顯示在數字上方
+  _cardLabels() {
+    const content = document.getElementById('content');
+    new MutationObserver(() => content.querySelectorAll('table.m-cards').forEach(t => {
+      const ths = [...t.tHead.rows[0].cells].map(th => (th.querySelector('.p-col-title') || th).textContent.trim());
+      t.querySelectorAll('tbody td.num:not([data-l])').forEach(td => { td.dataset.l = ths[td.cellIndex] || ''; });
+    })).observe(content, { childList: true, subtree: true });
   },
 
   bindNav() {
@@ -478,7 +488,7 @@ const App = {
           <div class="spacer"></div>
           ${Cloud.enabled() ? '<button class="btn" id="b-refresh">🔄 重新整理（收信）</button>' : ''}
           <button class="btn btn-primary" id="b-add">➕ 新增批次</button></div>
-        <div class="table-wrap"><table>
+        <div class="table-wrap"><table class="m-cards m-chk">
           <thead><tr><th style="width:28px"><input type="checkbox" id="b-all" title="全選"></th>
             <th>批次</th><th>來源訂單</th>
             <th class="num">件數</th><th class="num">金額USD</th>
@@ -714,7 +724,7 @@ const App = {
       <div class="card">
         <h2>🧾 批次品項</h2>
         <div class="muted" style="margin:-6px 0 8px;font-size:13px">「到貨」欄可改成實際收到的數量（未到填 0）；成本、毛利、件數都依實收計算。勾「711」＝走 7-11 賣貨便，勾「露天」＝走露天代購（Ruten）。</div>
-        <div class="table-wrap"><table>
+        <div class="table-wrap"><table class="m-cards">
           <thead><tr><th>貨號</th><th>品名</th><th class="num">訂購</th><th class="num">到貨</th><th class="num">單價USD</th><th class="num">小計USD</th><th class="num" title="7-11 賣貨便">711</th><th class="num" title="露天代購 Ruten">露天</th><th></th></tr></thead>
           <tbody>${rows || `<tr><td colspan="9" class="empty">尚無品項</td></tr>`}</tbody>
         </table></div>
@@ -1135,7 +1145,7 @@ const App = {
           <tbody>${欠rows}</tbody></table></div></div>` : ''}
       <div class="card" style="margin-top:16px">
         <div class="toolbar"><div class="spacer"></div><button class="btn" id="o-mx" title="把訂單做成賣貨便「訂單匯入」的 Excel，上傳後一次成立多張賣貨便訂單">⬇️ 賣貨便匯入檔</button><button class="btn btn-primary" id="o-add">➕ 新增訂單</button></div>
-        <div class="table-wrap"><table>
+        <div class="table-wrap"><table class="m-cards">
           <thead><tr><th>客人</th><th>品項</th><th class="num">金額</th><th class="num">毛利</th><th></th></tr></thead>
           <tbody>${rows}</tbody></table></div>
       </div>`;
@@ -1242,7 +1252,7 @@ const App = {
       </div>
       <div class="card">
         <h2>🧾 訂單品項</h2>
-        <div class="table-wrap"><table>
+        <div class="table-wrap"><table class="m-cards">
           <thead><tr><th>商品</th><th class="num">數量</th><th class="num">單價</th><th class="num">小計</th><th class="num">成本</th><th class="num">毛利</th><th></th></tr></thead>
           <tbody>${rows || '<tr><td colspan="7" class="empty">尚無品項</td></tr>'}</tbody></table></div>
       </div>
@@ -1367,7 +1377,7 @@ const App = {
         <div id="pb-preview" class="muted" style="margin-top:6px"></div>
       </div>
       <div id="p-adjust-note" class="hint" style="display:none"></div>
-      <div class="table-wrap"><table class="p-table">
+      <div class="table-wrap"><table class="p-table m-cards m-chk">
         <thead><tr>
           <th style="width:32px"><input type="checkbox" id="p-all" title="全選（目前顯示的）"></th>
           <th>貨號</th><th>品名</th>

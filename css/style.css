@@ -329,3 +329,59 @@ tr.need-map td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
 }
 .net-toast .btn { flex: none; border-color: #fff; }
 @media (max-width: 860px) { .net-bar { padding: 10px 16px; } }
+
+/* ---------- 清單操作欄：狀態選單不被擠扁、按鈕文字不折行 ---------- */
+.row-actions .btn { white-space: nowrap; flex: none; }
+.row-actions select { width: auto; min-width: 92px; flex: none; }
+
+/* ---------- 手機：清單由表格改成卡片（直放一欄、橫放兩欄） ---------- */
+@media (max-width: 860px) {
+  /* 字小於 16px 時 iPhone 點輸入框會自動放大整頁 */
+  input, select, textarea, select.b-status, .p-table .p-price { font-size: 16px !important; }
+  .card { padding: 16px; }
+
+  .table-wrap:has(> .m-cards) { border: 0; border-radius: 0; overflow: visible; }
+  .m-cards, .m-cards tbody { display: block; background: none; }
+  .m-cards thead { display: none; }
+  .m-cards.m-chk thead { display: block; margin-bottom: 10px; }
+  .m-cards.m-chk thead tr { display: block; }
+  .m-cards.m-chk thead th { display: none; }
+  .m-cards.m-chk thead th:first-child { display: flex; align-items: center; gap: 10px; width: auto !important; position: static; background: none; border: 0; padding: 4px 0; font-size: 14px; }
+  .m-cards.m-chk thead th:first-child::after { content: "全選"; }
+
+  .m-cards tbody tr {
+    display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 12px;
+    border: 1px solid var(--line-strong); border-radius: var(--radius); background: #fff;
+    padding: 14px; margin-bottom: 10px;
+  }
+  .m-cards tbody tr[hidden] { display: none; }
+  .m-cards tbody tr.batch-done { background: #f7f8f9; }
+  .m-cards tbody tr.row-flash { background: #fff3d1; }
+  .m-cards tbody td { display: block; flex: 1 1 100%; min-width: 0; padding: 0; border: 0; background: none; font-size: 15px !important; }
+  .m-cards tbody td b { font-size: 16px; }
+  .m-cards tbody td.num b { font-size: inherit; }
+  .m-cards.m-chk tbody td:first-child:not([colspan]) { flex: none; padding-top: 3px; }
+  .m-cards.m-chk tbody td:nth-child(2) { flex: 1 1 calc(100% - 60px); }
+  .m-cards input[type="checkbox"] { width: 20px; height: 20px; display: block; }
+
+  /* 數字格：欄名在上、數字在下 */
+  .m-cards tbody td.num { flex: 1 0 auto; text-align: left; }
+  .m-cards tbody td.num::before { content: attr(data-l); display: block; font-size: 12px; font-weight: 400; color: var(--ink-soft); margin-bottom: 2px; }
+  .m-cards input.it-recv, .m-cards input.oi-edit, .m-cards.p-table .p-price { width: 66px !important; padding: 7px 8px; text-align: left !important; }
+  .m-cards input.oi-edit[data-f="單價"], .m-cards.p-table .p-price { width: 82px !important; }
+
+  /* 操作列：狀態選單撐滿，按鈕好按 */
+  .m-cards td.sticky-act { position: static; box-shadow: none; }
+  .m-cards .row-actions select { flex: 1 1 auto; min-width: 0; padding: 9px 10px; }
+  .m-cards tbody .btn { min-height: 42px; padding: 8px 18px; font-size: 15px; }
+
+  /* 分區標題與空白列 */
+  .m-cards tbody tr.section-head { display: block; background: #dfe8f1; border-color: #dfe8f1; padding: 12px 14px; }
+  .m-cards tbody tr:has(> td.empty) { border-style: dashed; background: none; }
+  .m-cards tbody td.empty { text-align: center; }
+}
+@media (min-width: 600px) and (max-width: 860px) {
+  .m-cards tbody { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
+  .m-cards tbody tr { margin-bottom: 0; }
+  .m-cards tbody tr.section-head, .m-cards tbody tr:has(> td.empty) { grid-column: 1 / -1; }
+}
