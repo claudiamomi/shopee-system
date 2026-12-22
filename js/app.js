@@ -442,8 +442,8 @@ const App = {
         <td>${b.品牌?`<span class="brandtag">${b.品牌}</span> `:''}${b.來源||''}</td>
         <td class="num">${t.件數}</td>
         <td class="num">$${t.usd.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
-        <td class="num good">${t.毛利CC?錢(t.毛利CC):'<span class="muted">—</span>'}</td>
-        <td class="num good">${t.毛利愛屋?錢(t.毛利愛屋):'<span class="muted">—</span>'}</td>
+        <td class="num ${t.毛利CC<0?'bad':'good'}">${t.毛利CC?錢(t.毛利CC):'<span class="muted">—</span>'}</td>
+        <td class="num ${t.毛利愛屋<0?'bad':'good'}">${t.毛利愛屋?錢(t.毛利愛屋):'<span class="muted">—</span>'}</td>
         <td><div class="row-actions">
           ${stSel}
           <button class="btn btn-sm" data-open="${b.id}">明細</button>
@@ -475,7 +475,7 @@ const App = {
       </div>` : '';
     return `
       <div class="page-head"><h1>採購批次</h1>
-        <p>每一週的進貨批次（對應舊表的「好運XXXX」）。點「明細」看這批買了什麼、各幾件、總成本。</p></div>
+        <p class="m-hide">每一週的進貨批次（對應舊表的「好運XXXX」）。點「明細」看這批買了什麼、各幾件、總成本。</p></div>
       <div class="card" style="padding:12px 16px">
         <input id="po-search" type="search" placeholder="🔍 查商品是否訂過（輸入品名／貨號／品牌；僅查「待處理・已集貨」）"
           style="width:100%;max-width:none">
@@ -488,7 +488,7 @@ const App = {
           <div class="spacer"></div>
           ${Cloud.enabled() ? '<button class="btn" id="b-refresh">🔄 重新整理（收信）</button>' : ''}
           <button class="btn btn-primary" id="b-add">➕ 新增批次</button></div>
-        <div class="table-wrap"><table class="m-cards m-chk">
+        <div class="table-wrap"><table class="m-cards m-chk m-batch">
           <thead><tr><th style="width:28px"><input type="checkbox" id="b-all" title="全選"></th>
             <th>批次</th><th>來源訂單</th>
             <th class="num">件數</th><th class="num">金額USD</th>
@@ -724,7 +724,7 @@ const App = {
       <div class="card">
         <h2>🧾 批次品項</h2>
         <div class="muted" style="margin:-6px 0 8px;font-size:13px">「到貨」欄可改成實際收到的數量（未到填 0）；成本、毛利、件數都依實收計算。勾「711」＝走 7-11 賣貨便，勾「露天」＝走露天代購（Ruten）。</div>
-        <div class="table-wrap"><table class="m-cards">
+        <div class="table-wrap"><table class="m-cards m-item">
           <thead><tr><th>貨號</th><th>品名</th><th class="num">訂購</th><th class="num">到貨</th><th class="num">單價USD</th><th class="num">小計USD</th><th class="num" title="7-11 賣貨便">711</th><th class="num" title="露天代購 Ruten">露天</th><th></th></tr></thead>
           <tbody>${rows || `<tr><td colspan="9" class="empty">尚無品項</td></tr>`}</tbody>
         </table></div>
@@ -1145,7 +1145,7 @@ const App = {
           <tbody>${欠rows}</tbody></table></div></div>` : ''}
       <div class="card" style="margin-top:16px">
         <div class="toolbar"><div class="spacer"></div><button class="btn" id="o-mx" title="把訂單做成賣貨便「訂單匯入」的 Excel，上傳後一次成立多張賣貨便訂單">⬇️ 賣貨便匯入檔</button><button class="btn btn-primary" id="o-add">➕ 新增訂單</button></div>
-        <div class="table-wrap"><table class="m-cards">
+        <div class="table-wrap"><table class="m-cards m-order">
           <thead><tr><th>客人</th><th>品項</th><th class="num">金額</th><th class="num">毛利</th><th></th></tr></thead>
           <tbody>${rows}</tbody></table></div>
       </div>`;
@@ -1252,7 +1252,7 @@ const App = {
       </div>
       <div class="card">
         <h2>🧾 訂單品項</h2>
-        <div class="table-wrap"><table class="m-cards">
+        <div class="table-wrap"><table class="m-cards m-oitem">
           <thead><tr><th>商品</th><th class="num">數量</th><th class="num">單價</th><th class="num">小計</th><th class="num">成本</th><th class="num">毛利</th><th></th></tr></thead>
           <tbody>${rows || '<tr><td colspan="7" class="empty">尚無品項</td></tr>'}</tbody></table></div>
       </div>
@@ -1339,7 +1339,7 @@ const App = {
   renderProducts() {
     return `
     <div class="page-head"><h1>商品成本表</h1>
-      <p>所有品項的主檔（CC、愛屋、7-11 賣貨便 共用一份成本）。<b>各賣場售價分開</b>，用上方「CC／愛屋／7-11 賣貨便」切換要看哪個賣場；直接在表格內改售價、毛利即時更新，或勾選商品按「💲批次改價」一次漲跌（三個賣場售價各自獨立、改一個不會動到其他賣場；新商品第一次填 CC 售價時，會帶入愛屋、賣貨便＝CC 價，之後各改各的）。賣貨便毛利套「賣場設定」的 7-11 賣貨便手續費率與固定費，不分平日／活動日。毛利可切換「平日／活動日」計算；紅字＝毛利低於 200（含賠錢）。</p></div>
+      <p class="m-hide">所有品項的主檔（CC、愛屋、7-11 賣貨便 共用一份成本）。<b>各賣場售價分開</b>，用上方「CC／愛屋／7-11 賣貨便」切換要看哪個賣場；直接在表格內改售價、毛利即時更新，或勾選商品按「💲批次改價」一次漲跌（三個賣場售價各自獨立、改一個不會動到其他賣場；新商品第一次填 CC 售價時，會帶入愛屋、賣貨便＝CC 價，之後各改各的）。賣貨便毛利套「賣場設定」的 7-11 賣貨便手續費率與固定費，不分平日／活動日。毛利可切換「平日／活動日」計算；紅字＝毛利低於 200（含賠錢）。</p></div>
     <div class="hint">目前為示範資料：僅 NAC 有真實成本與售價，其餘待補。填了售價才會算毛利。</div>
     <div class="card">
       <div class="toolbar">
@@ -1377,7 +1377,7 @@ const App = {
         <div id="pb-preview" class="muted" style="margin-top:6px"></div>
       </div>
       <div id="p-adjust-note" class="hint" style="display:none"></div>
-      <div class="table-wrap"><table class="p-table m-cards m-chk">
+      <div class="table-wrap"><table class="p-table m-cards m-chk m-prod">
         <thead><tr>
           <th style="width:32px"><input type="checkbox" id="p-all" title="全選（目前顯示的）"></th>
           <th>貨號</th><th>品名</th>
