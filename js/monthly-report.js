@@ -78,7 +78,7 @@ const Report = {
 
   render() {
     const 賣場 = DB.取賣場(), opts = Object.keys(賣場).filter(k => 賣場[k].類型 !== '簡易');
-    return `<div class="page-head"><h1>📊 月報表</h1>
+    return `<div class="page-head"><h1>月報表</h1>
       <p>依<b>訂單成立月份</b>整理蝦皮的營業額、費用和真實毛利。資料來自「🧾 蝦皮對帳」上傳過的進帳報表和訂單報表；毛利用目前的商品成本表計算。</p></div>
       <div class="card"><div class="toolbar" style="flex-wrap:wrap;gap:10px">
         <label>賣場 <select id="rp-store"><option value="all">全部蝦皮賣場</option>${opts.map(k => `<option value="${k}">${App._esc(賣場[k].名稱)}</option>`).join('')}</select></label>

@@ -4,7 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>蝦皮代購成本系統</title>
-  <link rel="stylesheet" href="css/style.css?v=89">
+  <!-- 字型不擋畫面：抓不到時自動改用電腦內建字型 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&family=Roboto:wght@400;500;700&display=swap" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="css/style.css?v=100">
 </head>
 <body>
   <div class="app" id="app">
@@ -20,16 +24,16 @@
         </div>
       </div>
       <nav class="nav">
-        <a data-view="calc" class="active"><span class="ic">🧮</span>毛利試算機</a>
-        <a data-view="purchases"><span class="ic">🛒</span>採購批次</a>
-        <a data-view="orders"><span class="ic">💬</span>711賣貨便訂單</a>
-        <a data-view="products"><span class="ic">📦</span>商品成本表</a>
-        <a data-view="recon"><span class="ic">🧾</span>蝦皮對帳</a>
-        <a data-view="report"><span class="ic">📊</span>月報表</a>
-        <a data-view="stores"><span class="ic">🏪</span>賣場設定</a>
-        <a data-view="data"><span class="ic">💾</span>資料備份</a>
+        <a data-view="calc" class="active"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/></svg>毛利試算機</a>
+        <a data-view="purchases"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2.5l2.3 11h10.4L20.5 7.500H6.200"/><circle cx="9" cy="19" r="1.400"/><circle cx="17" cy="19" r="1.400"/></svg>採購批次</a>
+        <a data-view="orders"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-4 4v-4H4zM8 9h8M8 12h5"/></svg>711賣貨便訂單</a>
+        <a data-view="products"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>商品成本表</a>
+        <a data-view="recon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>蝦皮對帳</a>
+        <a data-view="report"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/></svg>月報表</a>
+        <a data-view="stores"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9l1.500-5h13L20 9M4 9h16M5.500 9v11h13V9M10 20v-6h4v6"/></svg>賣場設定</a>
+        <a data-view="data"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6M5 12c0 1.700 3.100 3 7 3s7-1.300 7-3"/></svg>資料備份</a>
       </nav>
-      <div class="sidebar-foot"><span id="cloud-badge">💾 本機</span><br>build 1220-99</div>
+      <div class="sidebar-foot"><span id="cloud-badge">💾 本機</span><br>build 1222-100</div>
     </aside>
 
     <!-- 主區 -->
@@ -43,16 +47,16 @@
     </main>
   </div>
 
-  <script src="js/data.js?v=99"></script>
-  <script src="js/calc.js?v=99"></script>
-  <script src="js/le-parser.js?v=99"></script>
-  <script src="js/cc-catalog.js?v=99"></script>
-  <script src="js/mx-template.js?v=99"></script>
-  <script src="js/web-orders.js?v=99"></script>
-  <script src="js/cust-history.js?v=99"></script>
-  <script src="js/xlsx-decrypt.js?v=99"></script>
-  <script src="js/shopee-recon.js?v=99"></script>
-  <script src="js/monthly-report.js?v=99"></script>
-  <script src="js/app.js?v=99"></script>
+  <script src="js/data.js?v=100"></script>
+  <script src="js/calc.js?v=100"></script>
+  <script src="js/le-parser.js?v=100"></script>
+  <script src="js/cc-catalog.js?v=100"></script>
+  <script src="js/mx-template.js?v=100"></script>
+  <script src="js/web-orders.js?v=100"></script>
+  <script src="js/cust-history.js?v=100"></script>
+  <script src="js/xlsx-decrypt.js?v=100"></script>
+  <script src="js/shopee-recon.js?v=100"></script>
+  <script src="js/monthly-report.js?v=100"></script>
+  <script src="js/app.js?v=100"></script>
 </body>
 </html>

@@ -260,7 +260,7 @@ const Recon = {
   /* ---------- 畫面 ---------- */
   render() {
     const 賣場 = DB.取賣場(), opts = Object.keys(賣場).filter(k => 賣場[k].類型 !== '簡易');
-    return `<div class="page-head"><h1>🧾 蝦皮對帳</h1>
+    return `<div class="page-head"><h1>蝦皮對帳</h1>
       <p>上傳蝦皮賣家中心下載的「進帳報表」Excel（檔名 Income.進帳.tw.….xlsx），系統逐筆核對成交手續費、金流費、免運方案固定費、預購服務費有沒有多扣。Excel 檔本身不會上傳；核對結果（金額、手續費、貨號、數量，不含客人資料）會存到雲端，給「📊 月報表」用，同一筆重傳不會重複計算。</p></div>
       <div class="card"><div class="toolbar" style="flex-wrap:wrap;gap:10px">
         <label class="btn btn-primary" style="cursor:pointer">📂 選擇進帳報表<input type="file" id="rc-file" accept=".xlsx" hidden></label>
