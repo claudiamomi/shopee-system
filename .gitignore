@@ -15,3 +15,10 @@ AppsScript/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# 進貨、毛利、蝦皮對帳資料（機密）— 只留在 Google 雲端硬碟
+2026克勞迪亞 國外進貨明細表/
+蝦皮對帳/
+*.xlsx
+*.xls
+*.csv
